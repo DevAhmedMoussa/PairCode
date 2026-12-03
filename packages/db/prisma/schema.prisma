@@ -1,0 +1,107 @@
+// PairCode data model. Source of truth: docs/SPEC.md "Data model and persistence".
+// Differences from the spec's sketch: relations, the Role enum and foreign keys are
+// spelled out so the schema is valid; field names and types are unchanged.
+
+generator client {
+  provider = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  runtime             = "nodejs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+model User {
+  id        String          @id @default(cuid())
+  githubId  Int             @unique
+  name      String
+  avatarUrl String?
+  color     String // assigned cursor colour
+  members   ProjectMember[]
+  projects  Project[]       @relation("ProjectOwner")
+  comments  Comment[]
+}
+
+model Project {
+  id        String          @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User            @relation("ProjectOwner", fields: [ownerId], references: [id])
+  createdAt DateTime        @default(now())
+  members   ProjectMember[]
+  invites   Invite[]
+
+  @@index([ownerId])
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  role      Role
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model Invite {
+  token     String   @id
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  role      Role
+  expiresAt DateTime
+  maxUses   Int?
+  uses      Int      @default(0)
+
+  @@index([projectId])
+}
+
+/// Append-only log of Yjs updates.
+model DocUpdate {
+  id        BigInt   @id @default(autoincrement())
+  docName   String // 'project:{id}' or 'file:{id}'
+  update    Bytes
+  createdAt DateTime @default(now())
+
+  @@index([docName, id])
+}
+
+/// Compacted full state of a document.
+model DocSnapshot {
+  id           BigInt   @id @default(autoincrement())
+  docName      String
+  state        Bytes // Y.encodeStateAsUpdate
+  stateVector  Bytes
+  lastUpdateId BigInt // log entries up to here are included
+  label        String? // named version, e.g. 'before refactor'
+  createdAt    DateTime @default(now())
+
+  @@index([docName, createdAt])
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  fileId    String
+  anchor    Bytes // Yjs RelativePosition, so the comment follows the code
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  parentId  String?
+  parent    Comment?  @relation("CommentThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("CommentThread")
+  resolved  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@index([fileId])
+  @@index([parentId])
+}

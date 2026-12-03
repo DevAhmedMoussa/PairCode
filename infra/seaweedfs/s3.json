@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "paircode",
+      "credentials": [{ "accessKey": "paircode", "secretKey": "paircode-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

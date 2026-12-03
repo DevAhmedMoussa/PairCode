@@ -1,0 +1,99 @@
+# Local stack. Phase 0: postgres, redis, s3 (SeaweedFS), migrations, web, one sync instance.
+# Phase 4 adds a second sync instance behind nginx; Prometheus/Grafana come with metrics.
+name: paircode
+
+x-app-build: &app-build
+  context: .
+  dockerfile: infra/docker/Dockerfile
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: paircode
+      POSTGRES_PASSWORD: paircode
+      POSTGRES_DB: paircode
+    ports: ["5432:5432"]
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paircode -d paircode"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # S3-compatible object storage. MinIO no longer publishes public images, so we use
+  # SeaweedFS (Apache-2.0). S3 API on :8333; credentials in infra/seaweedfs/s3.json.
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports: ["8333:8333"]
+    volumes:
+      - s3data:/data
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  s3-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      s3: { condition: service_healthy }
+    environment:
+      AWS_ACCESS_KEY_ID: paircode
+      AWS_SECRET_ACCESS_KEY: paircode-secret
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: >
+      /bin/sh -c "aws --endpoint-url http://s3:8333 s3api head-bucket --bucket paircode 2>/dev/null ||
+      aws --endpoint-url http://s3:8333 s3 mb s3://paircode"
+    restart: "no"
+
+  migrate:
+    build: { <<: *app-build, target: migrate }
+    environment:
+      DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  sync:
+    build: { <<: *app-build, target: sync }
+    environment:
+      SYNC_PORT: "4000"
+      SYNC_INSTANCE_ID: sync-1
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
+    ports: ["4000:4000"]
+    depends_on:
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build: { <<: *app-build, target: web }
+    environment:
+      DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: paircode
+      S3_SECRET_KEY: paircode-secret
+    ports: ["3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3-init: { condition: service_completed_successfully }
+      sync: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  s3data:
