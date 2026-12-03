@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LIMITS, projectRoom } from "@paircode/protocol";
 
 export default function HomePage() {
@@ -8,9 +9,15 @@ export default function HomePage() {
         Open a project by link and edit the same files together in real time.
       </p>
       <p className="rounded-lg border border-border p-4 font-mono text-sm">
-        Phase 0 scaffold · example room <code>{projectRoom("demo")}</code> · up to{" "}
-        {LIMITS.maxEditorsPerRoom} editors per room
+        Phase 1 · example room <code>{projectRoom("demo")}</code> · up to {LIMITS.maxEditorsPerRoom}{" "}
+        editors per room
       </p>
+      <Link
+        href="/demo"
+        className="w-fit rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+      >
+        Open the shared demo file
+      </Link>
     </main>
   );
 }

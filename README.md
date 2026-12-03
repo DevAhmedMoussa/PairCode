@@ -2,7 +2,7 @@
 
 A browser-based, real-time collaborative code editor: several developers edit the same files at once, with live cursors and follow mode, built on Yjs CRDTs. See [docs/SPEC.md](docs/SPEC.md).
 
-> Status: **Phase 0 (scaffold)**. No editing yet.
+> Status: **Phase 1**. Two people can edit one shared demo file in real time with live cursors: open http://localhost:3000/demo in two windows. How the sync works: [docs/sync-protocol.md](docs/sync-protocol.md).
 
 ## Run locally
 
@@ -40,7 +40,8 @@ pnpm dev                # web on :3000, sync on :4000
 ```
 apps/web          Next.js app (UI + REST route handlers)
 apps/sync         WebSocket sync server
-packages/protocol Shared room names, awareness types, limits
+packages/protocol Shared room names, wire messages, awareness types, limits
+packages/editor   Monaco + Yjs binding and live cursors
 packages/db       Prisma schema, migrations, client
 infra/docker      Multi-target Dockerfile
 docs/             Spec and ADRs

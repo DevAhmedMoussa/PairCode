@@ -1,33 +1,43 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLOSE_CODES } from "@paircode/protocol";
+import { CLOSE_CODES, MAX_MESSAGE_BYTES, TIMINGS } from "@paircode/protocol";
 import type { SyncConfig } from "./config.js";
+import { handleConnection } from "./connection.js";
+import { startHeartbeat } from "./heartbeat.js";
+import { RoomManager } from "./rooms.js";
 
-/**
- * Phase 0: an empty sync server. It serves /healthz and accepts WebSocket
- * connections but does not speak the Yjs protocol yet (that is Phase 1).
- */
+export type SyncServerOptions = SyncConfig & {
+  heartbeatIntervalMs?: number;
+  roomIdleMs?: number;
+};
+
 export type SyncServer = {
   /** The bound port (useful when started with port 0 in tests). */
   readonly port: number;
   readonly connections: () => number;
+  readonly rooms: RoomManager;
   close: () => Promise<void>;
 };
 
-export async function startSyncServer(config: SyncConfig): Promise<SyncServer> {
+/**
+ * Phase 1 sync server: Yjs sync + awareness over WebSocket, rooms in memory only.
+ * Auth (Phase 2), persistence (Phase 2) and the Redis bridge (Phase 4) plug in later.
+ */
+export async function startSyncServer(options: SyncServerOptions): Promise<SyncServer> {
   const sockets = new Set<WebSocket>();
+  const rooms = new RoomManager(options.roomIdleMs ?? TIMINGS.docUnloadIdleMs);
   let shuttingDown = false;
 
   const http: Server = createServer((req, res) => {
     if (req.method === "GET" && req.url === "/healthz") {
-      const status = shuttingDown ? 503 : 200;
-      res.writeHead(status, { "content-type": "application/json" });
+      res.writeHead(shuttingDown ? 503 : 200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
           status: shuttingDown ? "shutting_down" : "ok",
-          instanceId: config.instanceId,
+          instanceId: options.instanceId,
           connections: sockets.size,
+          rooms: rooms.count,
         }),
       );
       return;
@@ -35,21 +45,23 @@ export async function startSyncServer(config: SyncConfig): Promise<SyncServer> {
     res.writeHead(404).end();
   });
 
-  const wss = new WebSocketServer({ server: http });
+  const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES });
+  const stopHeartbeat = startHeartbeat(wss, options.heartbeatIntervalMs);
 
-  wss.on("connection", (socket) => {
+  wss.on("connection", (socket, req) => {
     if (shuttingDown) {
       socket.close(CLOSE_CODES.reconnect, "server shutting down");
       return;
     }
     sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-    socket.on("error", () => sockets.delete(socket));
+    socket.once("close", () => sockets.delete(socket));
+    socket.on("error", () => socket.terminate());
+    handleConnection(socket, req, rooms);
   });
 
   await new Promise<void>((resolve, reject) => {
     http.once("error", reject);
-    http.listen(config.port, config.host, () => {
+    http.listen(options.port, options.host, () => {
       http.off("error", reject);
       resolve();
     });
@@ -60,8 +72,10 @@ export async function startSyncServer(config: SyncConfig): Promise<SyncServer> {
   return {
     port,
     connections: () => sockets.size,
+    rooms,
     async close() {
       shuttingDown = true;
+      stopHeartbeat();
       // Tell clients to reconnect elsewhere (spec: graceful shutdown on deploy).
       for (const socket of sockets) {
         socket.close(CLOSE_CODES.reconnect, "server shutting down");
@@ -70,6 +84,7 @@ export async function startSyncServer(config: SyncConfig): Promise<SyncServer> {
       await new Promise<void>((resolve, reject) =>
         http.close((err) => (err ? reject(err) : resolve())),
       );
+      rooms.destroyAll();
     },
   };
 }

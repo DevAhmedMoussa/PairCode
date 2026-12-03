@@ -33,4 +33,9 @@ export const CLOSE_CODES = {
   forbidden: 4003,
   rateLimited: 4008,
   tooLarge: 4009,
+  /** Malformed message or invalid room name. */
+  badRequest: 4400,
 } as const;
+
+/** Largest single WebSocket message the sync server accepts. */
+export const MAX_MESSAGE_BYTES = LIMITS.maxDocumentBytes;

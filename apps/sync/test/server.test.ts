@@ -28,7 +28,12 @@ describe("sync server (Phase 0)", () => {
     const s = await start();
     const res = await fetch(`http://127.0.0.1:${s.port}/healthz`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", instanceId: "test-1", connections: 0 });
+    expect(await res.json()).toEqual({
+      status: "ok",
+      instanceId: "test-1",
+      connections: 0,
+      rooms: 0,
+    });
   });
 
   it("returns 404 for unknown paths", async () => {
@@ -39,7 +44,7 @@ describe("sync server (Phase 0)", () => {
 
   it("accepts and tracks WebSocket connections", async () => {
     const s = await start();
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/file:t1`);
     await waitForOpen(ws);
     expect(s.connections()).toBe(1);
     const closed = new Promise<void>((resolve) => ws.once("close", () => resolve()));
@@ -50,7 +55,7 @@ describe("sync server (Phase 0)", () => {
 
   it("closes clients with the reconnect code on shutdown", async () => {
     const s = await start();
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/file:t1`);
     await waitForOpen(ws);
     const code = new Promise<number>((resolve) => ws.once("close", (c) => resolve(c)));
     await s.close();
