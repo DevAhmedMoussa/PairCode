@@ -9,13 +9,14 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
   },
   "dependencies": {
+    "@paircode/db": "workspace:*",
     "@paircode/protocol": "workspace:*",
     "lib0": "^0.2.120",
     "ws": "^8.23.1",

@@ -2,12 +2,20 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer, type WebSocket } from "ws";
 import { CLOSE_CODES, MAX_MESSAGE_BYTES, TIMINGS } from "@paircode/protocol";
-import type { SyncConfig } from "./config.js";
+import type { Authorizer } from "./auth.js";
 import { handleConnection } from "./connection.js";
 import { startHeartbeat } from "./heartbeat.js";
+import type { DocStore, PersistenceOptions } from "./persistence.js";
 import { RoomManager } from "./rooms.js";
 
-export type SyncServerOptions = SyncConfig & {
+export type SyncServerOptions = {
+  port: number;
+  host: string;
+  instanceId: string;
+  authorize: Authorizer;
+  /** null = in-memory only (some tests). */
+  store: DocStore | null;
+  persistence?: PersistenceOptions;
   heartbeatIntervalMs?: number;
   roomIdleMs?: number;
 };
@@ -21,12 +29,16 @@ export type SyncServer = {
 };
 
 /**
- * Phase 1 sync server: Yjs sync + awareness over WebSocket, rooms in memory only.
- * Auth (Phase 2), persistence (Phase 2) and the Redis bridge (Phase 4) plug in later.
+ * The sync server: authenticated Yjs sync + awareness over WebSocket, documents loaded
+ * from and persisted to the DocStore. The Redis bridge plugs in at Phase 4.
  */
 export async function startSyncServer(options: SyncServerOptions): Promise<SyncServer> {
   const sockets = new Set<WebSocket>();
-  const rooms = new RoomManager(options.roomIdleMs ?? TIMINGS.docUnloadIdleMs);
+  const rooms = new RoomManager({
+    idleMs: options.roomIdleMs ?? TIMINGS.docUnloadIdleMs,
+    store: options.store,
+    persistence: options.persistence,
+  });
   let shuttingDown = false;
 
   const http: Server = createServer((req, res) => {
@@ -56,7 +68,7 @@ export async function startSyncServer(options: SyncServerOptions): Promise<SyncS
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
     socket.on("error", () => socket.terminate());
-    handleConnection(socket, req, rooms);
+    handleConnection(socket, req, rooms, options.authorize);
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -73,10 +85,15 @@ export async function startSyncServer(options: SyncServerOptions): Promise<SyncS
     port,
     connections: () => sockets.size,
     rooms,
+    /**
+     * Graceful shutdown (spec): stop accepting connections, flush every document, close
+     * sockets with the "reconnect" code so clients move to another instance at once, then
+     * flush and snapshot whatever arrived in between.
+     */
     async close() {
       shuttingDown = true;
       stopHeartbeat();
-      // Tell clients to reconnect elsewhere (spec: graceful shutdown on deploy).
+      await rooms.flushAll();
       for (const socket of sockets) {
         socket.close(CLOSE_CODES.reconnect, "server shutting down");
       }
@@ -84,7 +101,7 @@ export async function startSyncServer(options: SyncServerOptions): Promise<SyncS
       await new Promise<void>((resolve, reject) =>
         http.close((err) => (err ? reject(err) : resolve())),
       );
-      rooms.destroyAll();
+      await rooms.closeAll();
     },
   };
 }

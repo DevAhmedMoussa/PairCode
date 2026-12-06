@@ -4,29 +4,21 @@ import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
 import { CLOSE_CODES, MessageType } from "@paircode/protocol";
-import { roomNameFromUrl } from "../src/connection.js";
+import { parseConnectionUrl, roomNameFromUrl } from "../src/connection.js";
 import { Room, type Peer } from "../src/rooms.js";
-import { startSyncServer, type SyncServer } from "../src/server.js";
-import { connectClient, type TestClient, uniqueRoom, waitFor, waitForSynced } from "./helpers.js";
+import { MemoryDocStore } from "../src/persistence.js";
+import { rawSocket, startTestEnv, type TestEnv, waitFor, waitForSynced } from "./helpers.js";
 
-let server: SyncServer | undefined;
-const clients: TestClient[] = [];
+let env: TestEnv | undefined;
 
 afterEach(async () => {
-  for (const c of clients.splice(0)) c.destroy();
-  await server?.close();
-  server = undefined;
+  await env?.close();
+  env = undefined;
 });
 
-async function start(opts: { heartbeatIntervalMs?: number; roomIdleMs?: number } = {}) {
-  server = await startSyncServer({ port: 0, host: "127.0.0.1", instanceId: "t", ...opts });
-  return server;
-}
-
-function client(room: string, connect = true): TestClient {
-  const c = connectClient(server!.port, room, connect);
-  clients.push(c);
-  return c;
+async function start(opts: Parameters<typeof startTestEnv>[0] = {}): Promise<TestEnv> {
+  env = await startTestEnv(opts);
+  return env;
 }
 
 function closeCode(ws: WebSocket): Promise<number> {
@@ -35,22 +27,22 @@ function closeCode(ws: WebSocket): Promise<number> {
 
 describe("sync handshake", () => {
   it("sends existing content to a late joiner", async () => {
-    await start();
-    const room = uniqueRoom();
-    const a = client(room);
+    const e = await start();
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
     await waitForSynced(a);
     a.text.insert(0, "hello world");
 
-    const b = client(room);
+    const b = e.client(room, await e.token("b"));
     await waitForSynced(b);
     await waitFor(() => b.text.toString() === "hello world");
   });
 
   it("relays live edits between clients", async () => {
-    await start();
-    const room = uniqueRoom();
-    const a = client(room);
-    const b = client(room);
+    const e = await start();
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
+    const b = e.client(room, await e.token("b"));
     await Promise.all([waitForSynced(a), waitForSynced(b)]);
 
     a.text.insert(0, "abc");
@@ -60,10 +52,10 @@ describe("sync handshake", () => {
   });
 
   it("merges edits made while a client was disconnected (step 2 in both directions)", async () => {
-    await start();
-    const room = uniqueRoom();
-    const a = client(room);
-    const b = client(room);
+    const e = await start();
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
+    const b = e.client(room, await e.token("b"));
     await Promise.all([waitForSynced(a), waitForSynced(b)]);
     a.text.insert(0, "shared ");
     await waitFor(() => b.text.toString() === "shared ");
@@ -79,36 +71,50 @@ describe("sync handshake", () => {
     expect(a.text.toString()).toContain("online-B ");
   });
 
-  it("keeps the room in memory while empty, then unloads it after the idle timeout", async () => {
-    const s = await start({ roomIdleMs: 100 });
-    const room = uniqueRoom();
-    const a = client(room);
+  it("keeps the room while empty, then unloads it after the idle timeout", async () => {
+    const e = await start({ roomIdleMs: 100, store: null });
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
     await waitForSynced(a);
     a.text.insert(0, "kept");
     a.destroy();
 
-    await waitFor(() => s.rooms.get(room)?.size === 0);
-    const b = client(room);
+    await waitFor(() => e.server.rooms.get(room)?.size === 0);
+    const b = e.client(room, await e.token("b"));
     await waitForSynced(b);
     await waitFor(() => b.text.toString() === "kept");
     b.destroy();
 
-    await waitFor(() => s.rooms.get(room) === undefined, { timeoutMs: 2000 });
+    await waitFor(() => e.server.rooms.get(room) === undefined, { timeoutMs: 2000 });
+  });
+
+  it("replays messages that arrive while the document is still loading", async () => {
+    const store = new MemoryDocStore();
+    store.loadDelayMs = 150;
+    const e = await start({ store });
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
+    // Edit before the handshake completes: the update reaches the server mid-load.
+    a.text.insert(0, "early bird");
+    await waitForSynced(a);
+    await waitFor(
+      () => e.server.rooms.get(room)?.doc.getText("content").toString() === "early bird",
+    );
   });
 });
 
 describe("awareness", () => {
   it("shares presence and removes it when the socket closes", async () => {
-    await start();
-    const room = uniqueRoom();
-    const a = client(room);
-    const b = client(room);
+    const e = await start();
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
+    const b = e.client(room, await e.token("b"));
     await Promise.all([waitForSynced(a), waitForSynced(b)]);
 
-    a.provider.awareness.setLocalStateField("user", { name: "Ana" });
+    a.provider.awareness.setLocalStateField("activeFileId", "f1");
     const aId = a.doc.clientID;
     await waitFor(() => b.provider.awareness.getStates().has(aId));
-    expect(b.provider.awareness.getStates().get(aId)).toMatchObject({ user: { name: "Ana" } });
+    expect(b.provider.awareness.getStates().get(aId)).toMatchObject({ activeFileId: "f1" });
 
     // Simulate a crash: no goodbye message from the client, the server must clean up.
     (a.provider.ws as unknown as WebSocket).terminate();
@@ -117,24 +123,46 @@ describe("awareness", () => {
   });
 
   it("tells a new joiner who is already present", async () => {
-    await start();
-    const room = uniqueRoom();
-    const a = client(room);
+    const e = await start();
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
     await waitForSynced(a);
-    a.provider.awareness.setLocalStateField("user", { name: "Ana" });
-    await waitFor(() => server!.rooms.get(room)!.awareness.getStates().has(a.doc.clientID));
+    a.provider.awareness.setLocalStateField("activeFileId", "f1");
+    await waitFor(() => e.server.rooms.get(room)!.awareness.getStates().has(a.doc.clientID));
 
-    const b = client(room);
+    const b = e.client(room, await e.token("b"));
     await waitFor(() => b.provider.awareness.getStates().has(a.doc.clientID));
+  });
+
+  it("replaces the claimed user with the identity from the token", async () => {
+    const e = await start();
+    const room = e.room();
+    const a = e.client(room, await e.token("a"));
+    const b = e.client(room, await e.token("b"));
+    await Promise.all([waitForSynced(a), waitForSynced(b)]);
+
+    // a pretends to be b, with a different name and colour
+    a.provider.awareness.setLocalStateField("user", {
+      id: "b",
+      name: "Someone Else",
+      avatarUrl: "",
+      color: "#000000",
+    });
+    await waitFor(() => b.provider.awareness.getStates().has(a.doc.clientID));
+    expect(b.provider.awareness.getStates().get(a.doc.clientID)).toMatchObject({
+      user: { id: "a", name: "User a" },
+    });
   });
 });
 
 describe("room logic", () => {
+  const user = { id: "u", name: "U", avatarUrl: "", color: "#000000" };
+
   it("does not echo a document update back to its author", () => {
     const room = new Room("file:unit");
     const sentTo = { a: [] as Uint8Array[], b: [] as Uint8Array[] };
-    const a: Peer = { send: (m) => sentTo.a.push(m) };
-    const b: Peer = { send: (m) => sentTo.b.push(m) };
+    const a: Peer = { user, role: "EDITOR", send: (m) => sentTo.a.push(m) };
+    const b: Peer = { user, role: "EDITOR", send: (m) => sentTo.b.push(m) };
     room.join(a);
     room.join(b);
     sentTo.a.length = 0;
@@ -153,9 +181,12 @@ describe("room logic", () => {
     room.destroy();
   });
 
-  it("parses room names from the URL path", () => {
+  it("parses room names and tokens from the URL", () => {
     expect(roomNameFromUrl("/file:demo")).toBe("file:demo");
-    expect(roomNameFromUrl("/project:abc?token=x")).toBe("project:abc");
+    expect(parseConnectionUrl("/project:abc?token=x.y.z")).toEqual({
+      roomName: "project:abc",
+      token: "x.y.z",
+    });
     expect(roomNameFromUrl("/file%3Ademo")).toBe("file:demo");
     expect(roomNameFromUrl("/")).toBeNull();
     expect(roomNameFromUrl("/file:../etc")).toBeNull();
@@ -164,45 +195,55 @@ describe("room logic", () => {
 });
 
 describe("rejecting bad input", () => {
+  async function authedSocket(e: TestEnv): Promise<{ ws: WebSocket; closed: Promise<number> }> {
+    const socket = rawSocket(e.server.port, `${e.room()}?token=${await e.token("a")}`);
+    await new Promise((r) => socket.ws.once("open", r));
+    return socket;
+  }
+
   it("closes connections to an invalid room", async () => {
-    const s = await start();
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/not-a-room`);
-    expect(await closeCode(ws)).toBe(CLOSE_CODES.badRequest);
+    const e = await start();
+    expect(await rawSocket(e.server.port, "not-a-room").closed).toBe(CLOSE_CODES.badRequest);
   });
 
   it("closes connections that send malformed binary messages", async () => {
-    const s = await start();
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/${uniqueRoom()}`);
-    ws.once("open", () => ws.send(new Uint8Array([MessageType.sync, 9, 1, 2])));
-    expect(await closeCode(ws)).toBe(CLOSE_CODES.badRequest);
+    const e = await start();
+    const { ws, closed } = await authedSocket(e);
+    ws.send(new Uint8Array([MessageType.sync, 9, 1, 2]));
+    expect(await closed).toBe(CLOSE_CODES.badRequest);
   });
 
   it("closes connections that send unknown message types", async () => {
-    const s = await start();
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/${uniqueRoom()}`);
-    ws.once("open", () => ws.send(new Uint8Array([42])));
-    expect(await closeCode(ws)).toBe(CLOSE_CODES.badRequest);
+    const e = await start();
+    const { ws, closed } = await authedSocket(e);
+    ws.send(new Uint8Array([42]));
+    expect(await closed).toBe(CLOSE_CODES.badRequest);
   });
 
   it("closes connections that send text messages", async () => {
-    const s = await start();
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/${uniqueRoom()}`);
-    ws.once("open", () => ws.send("hello"));
-    expect(await closeCode(ws)).toBe(CLOSE_CODES.badRequest);
+    const e = await start();
+    const { ws, closed } = await authedSocket(e);
+    ws.send("hello");
+    expect(await closed).toBe(CLOSE_CODES.badRequest);
   });
 });
 
 describe("heartbeat", () => {
   it("terminates a client that stops answering pings", async () => {
-    const s = await start({ heartbeatIntervalMs: 30 });
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/${uniqueRoom()}`, { autoPong: false });
+    const e = await start({ heartbeatIntervalMs: 30 });
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${e.server.port}/${e.room()}?token=${await e.token("a")}`,
+      { autoPong: false },
+    );
     // 1006 = closed without a close frame, i.e. the server terminated the socket.
     expect(await closeCode(ws)).toBe(1006);
   });
 
   it("keeps a responsive client connected", async () => {
-    const s = await start({ heartbeatIntervalMs: 30 });
-    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/${uniqueRoom()}`);
+    const e = await start({ heartbeatIntervalMs: 30 });
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${e.server.port}/${e.room()}?token=${await e.token("a")}`,
+    );
     await new Promise((r) => ws.once("open", r));
     await new Promise((r) => setTimeout(r, 200));
     expect(ws.readyState).toBe(WebSocket.OPEN);

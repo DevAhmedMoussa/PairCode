@@ -3,49 +3,58 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { WebsocketProvider } from "y-websocket";
-import { bindEditor, randomIdentity, readRemoteUser } from "@paircode/editor";
-import { DEMO_FILE_ID, TIMINGS, fileRoom, type AwarenessUser } from "@paircode/protocol";
+import { IndexeddbPersistence } from "y-indexeddb";
+import { bindEditor, readRemoteUser } from "@paircode/editor";
+import { CLOSE_CODES, TIMINGS, fileRoom, type AwarenessUser, type Role } from "@paircode/protocol";
 import { setupMonaco } from "@/lib/monaco/setup";
 import { syncUrl } from "@/lib/sync-url";
 
 type Status = "connecting" | "connected" | "disconnected";
 type Peer = AwarenessUser & { clientId: number; isSelf: boolean };
 
-const INITIAL_TEXT = `// Welcome to PairCode. Open this page in a second window and type in both.
-function greet(name: string): string {
-  return \`Hello, \${name}!\`;
-}
-`;
+/** Tokens live 5 minutes; refresh a minute early so reconnects always carry a fresh one. */
+const TOKEN_REFRESH_MS = (TIMINGS.wsJwtTtlSeconds - 60) * 1000;
 
-/** Keeps a generated identity per browser tab (no accounts until Phase 2). */
-function tabIdentity(): AwarenessUser {
-  const key = "paircode:identity";
-  const saved = sessionStorage.getItem(key);
-  if (saved) {
-    const user = readRemoteUser({ user: JSON.parse(saved) as unknown });
-    if (user) return user;
-  }
-  const user = randomIdentity();
-  sessionStorage.setItem(key, JSON.stringify(user));
-  return user;
+type TokenResponse = { token: string; role: Role; user: AwarenessUser };
+
+async function fetchToken(projectId: string): Promise<TokenResponse | null> {
+  const res = await fetch(`/api/projects/${projectId}/ws-token`, { cache: "no-store" });
+  if (!res.ok) return null;
+  return (await res.json()) as TokenResponse;
 }
 
-export default function CollaborativeEditor() {
+export default function CollaborativeEditor(props: {
+  projectId: string;
+  fileId: string;
+  role: Role;
+}) {
+  const { projectId, fileId } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("connecting");
+  const [cached, setCached] = useState(false);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const [peers, setPeers] = useState<Peer[]>([]);
+  const readOnly = props.role === "VIEWER";
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    let disposed = false;
 
     const monaco = setupMonaco();
-    const user = tabIdentity();
     const doc = new Y.Doc();
     const text = doc.getText("content");
-    const room = fileRoom(DEMO_FILE_ID);
+    const room = fileRoom(fileId);
+
+    // Local cache: content appears from IndexedDB before (or without) the network, and
+    // edits made offline are kept across reloads until they reach the server.
+    const local = new IndexeddbPersistence(`paircode:${room}`, doc);
+    local.on("synced", () => !disposed && setCached(true));
+
     const provider = new WebsocketProvider(syncUrl(), room, doc, {
+      connect: false,
       maxBackoffTime: TIMINGS.reconnectMaxMs,
+      params: { token: "" },
     });
 
     const editor = monaco.editor.create(container, {
@@ -56,22 +65,54 @@ export default function CollaborativeEditor() {
       minimap: { enabled: false },
       fontSize: 14,
       padding: { top: 24 },
+      // Comfort only: the sync server is what actually refuses a viewer's edits.
+      readOnly,
     });
 
-    const binding = bindEditor({
-      editor,
-      doc,
-      text,
-      awareness: provider.awareness,
-      user,
-      fileId: DEMO_FILE_ID,
-    });
+    let binding: { destroy: () => void } | null = null;
 
-    // Seed the demo text once, only if the server's copy turned out to be empty.
-    const onSync = (synced: boolean) => {
-      if (synced && text.length === 0) text.insert(0, INITIAL_TEXT);
+    const refreshToken = async (): Promise<TokenResponse | null> => {
+      const result = await fetchToken(projectId);
+      if (disposed) return null;
+      if (!result) {
+        setBlocked("You no longer have access to this project.");
+        provider.disconnect();
+        return null;
+      }
+      provider.params = { token: result.token };
+      return result;
     };
-    provider.on("sync", onSync);
+
+    // One request gives the token and who we are (the identity the server will enforce):
+    // bind the editor with it, then connect.
+    const start = async () => {
+      const result = await refreshToken();
+      if (!result) return;
+      binding = bindEditor({
+        editor,
+        doc,
+        text,
+        awareness: provider.awareness,
+        user: result.user,
+        fileId,
+      });
+      refreshPeers();
+      provider.connect();
+    };
+    const refreshTimer = setInterval(() => void refreshToken(), TOKEN_REFRESH_MS);
+
+    provider.on("connection-close", (event: CloseEvent | null) => {
+      if (!event || disposed) return;
+      if (event.code === CLOSE_CODES.unauthorized) {
+        // Token expired while we were away: get a new one before the next retry.
+        void refreshToken();
+      } else if (event.code === CLOSE_CODES.forbidden) {
+        provider.shouldConnect = false;
+        setBlocked(
+          "Access to this file was refused (your role may have changed). Reload to retry.",
+        );
+      }
+    });
     provider.on("status", ({ status: s }: { status: Status }) => setStatus(s));
 
     const refreshPeers = () => {
@@ -84,29 +125,36 @@ export default function CollaborativeEditor() {
       setPeers(list);
     };
     provider.awareness.on("change", refreshPeers);
-    refreshPeers();
+    void start();
 
-    // Exposed for manual and automated checks of convergence in the browser.
-    (window as unknown as { __paircode?: unknown }).__paircode = { doc, text, provider, editor };
+    // Exposed for manual and automated checks in the browser.
+    (window as unknown as { __paircode?: unknown }).__paircode = {
+      doc,
+      text,
+      provider,
+      editor,
+      local,
+    };
 
     return () => {
+      disposed = true;
+      clearInterval(refreshTimer);
       provider.awareness.off("change", refreshPeers);
-      provider.off("sync", onSync);
-      binding.destroy();
+      binding?.destroy();
       editor.dispose();
       provider.destroy();
+      void local.destroy();
       doc.destroy();
     };
-  }, []);
+  }, [projectId, fileId, readOnly]);
 
   return (
-    <div className="flex h-screen flex-col bg-[#1e1e1e] text-neutral-200">
-      <header className="flex items-center justify-between border-b border-neutral-800 px-4 py-2">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold">PairCode</span>
-          <span className="font-mono text-xs text-neutral-400">demo.ts</span>
+    <div className="flex h-full flex-col bg-[#1e1e1e] text-neutral-200">
+      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-2">
+        <div className="flex items-center gap-3 text-xs">
+          <span className="font-mono text-neutral-400">main.ts</span>
           <span
-            className={`rounded px-2 py-0.5 text-xs ${
+            className={`rounded px-2 py-0.5 ${
               status === "connected"
                 ? "bg-emerald-900/60 text-emerald-300"
                 : "bg-amber-900/60 text-amber-300"
@@ -114,6 +162,12 @@ export default function CollaborativeEditor() {
           >
             {status}
           </span>
+          {cached && status !== "connected" && (
+            <span className="text-neutral-400">showing local copy</span>
+          )}
+          {readOnly && (
+            <span className="rounded bg-neutral-800 px-2 py-0.5 text-neutral-300">view only</span>
+          )}
         </div>
         <ul className="flex items-center gap-2" aria-label="People in this file">
           {peers.map((p) => (
@@ -128,7 +182,8 @@ export default function CollaborativeEditor() {
             </li>
           ))}
         </ul>
-      </header>
+      </div>
+      {blocked && <div className="bg-red-950 px-4 py-2 text-sm text-red-200">{blocked}</div>}
       <div ref={containerRef} className="min-h-0 flex-1" />
     </div>
   );

@@ -108,3 +108,47 @@ The rest of the cursor flow in [binding.ts](../packages/editor/src/binding.ts):
 - **"What's the cost?"** Each character carries metadata, and deleted characters leave small tombstones. The server holds a replica of each open document. Mitigations: lazy loading per file, unloading idle rooms, snapshot compaction (Phase 2).
 - **"What isn't done yet?"** No auth (Phase 2). No persistence, so the server's copy lives only as long as the room is loaded and clients push it back on reconnect (Phase 2). One instance only (Redis in Phase 4). Updates aren't batched per 16 ms frame yet (Phase 4).
 - **"Any gotchas?"** Initial content must be created by exactly one party. The demo seeds text only if the doc is still empty _after_ syncing, but two brand-new clients syncing at the same instant could both seed it. Real projects avoid this because files are created explicitly through the file tree (Phase 3).
+
+## Phase 2 additions: who may join, who may write, and what is stored
+
+### Joining a room ([connection.ts](../apps/sync/src/connection.ts), [auth.ts](../apps/sync/src/auth.ts))
+
+The browser first asks the web app for a 5-minute token (`GET /api/projects/:id/ws-token`), then connects to `ws://sync/file:abc?token=…`. The server:
+
+1. **Queues** every message that arrives while it checks the token and loads the document. The client sends its step 1 and awareness the moment the socket opens, and they must not be lost.
+2. **Verifies the token:** signature, expiry, issuer and audience, with the algorithm pinned to HS256 (a token with `alg: none` is rejected). Failure closes with `4001`.
+3. **Checks the document** exists in the `Document` table and belongs to the token's project. Failure closes with `4003`.
+4. **Reads the role from Postgres**, not from the token, so a demotion applies on the next connect.
+5. **Loads the document** (snapshot plus later log rows). Several sockets joining a cold room share one load.
+6. Joins the room and **replays the queue** in order.
+
+### Viewers ([rooms.ts](../apps/sync/src/rooms.ts) `handleSync`, [viewer-guard.ts](../apps/sync/src/viewer-guard.ts))
+
+A viewer's step 1 is answered normally, so they receive the document. Their step 2 and updates are **never applied**. The interview-worthy detail is that you can't simply count every viewer step 2 as an attack. Yjs always includes the sender's _entire delete set_ in an update, so an honest viewer's handshake reply is non-empty even though it contains nothing new. `wouldChange()` answers "would this change our copy?":
+
+- Any struct reaching past our state vector is new content, so yes. It reads the structs directly. `Y.encodeStateVectorFromUpdate` would be wrong here: it only counts a client whose structs start at clock 0. A viewer's second and third edits build on their first, which we refused, so they start later and would look empty. A browser test caught exactly this.
+- No new structs and no deletions: no.
+- Only deletions: apply the update to a throwaway copy and compare snapshots (state vector plus delete set).
+
+Only real changes count. Three of them close the socket with `4003`. The real document is never touched.
+
+### Awareness is server-stamped ([awareness-guard.ts](../apps/sync/src/awareness-guard.ts))
+
+Before applying a client's awareness update, the server parses it (`count`, then `clientID, clock, JSON` per entry) and:
+
+- overwrites `user` with the identity from the verified token, so nobody can show up as a teammate;
+- drops entries for client ids owned by another user's connection, so nobody can delete or move someone else's cursor.
+
+### Persistence ([persistence.ts](../apps/sync/src/persistence.ts))
+
+- **Write:** `doc.on("update")` sends each update to the room's `DocPersistence` buffer. Every 500 ms, or at 100 updates, the buffer is merged (`Y.mergeUpdates`) into **one** `DocUpdate` row. Flushes run through a promise chain, so rows stay in order. A failed write keeps the buffer for the next try.
+- **Load:** the latest `DocSnapshot`, then every `DocUpdate` after its `lastUpdateId`, applied with origin `LOAD_ORIGIN`, so loading doesn't re-persist or re-broadcast anything.
+- **Compact:** after 500 rows or 10 minutes, write a snapshot of the in-memory doc and delete the rows it covers, in one transaction.
+- **Why a crash loses nothing overall:** the server can lose at most the 500 ms buffer, but every client still has those edits. On reconnect the handshake's step 2 sends them again.
+- **Unload / shutdown:** flush, snapshot, then destroy. A join that arrives mid-unload waits for it to finish, then loads fresh from Postgres.
+
+### Questions you'll likely get (Phase 2)
+
+- **"Why not put the role in the JWT?"** Tokens can't be revoked before they expire. Reading the role at join time means removing someone works on their next connection. Their open socket keeps working until it drops, a known gap; Phase 4 can push revocations through Redis.
+- **"How do you stop a malicious client?"** The server never trusts the client: room ownership is checked against the token's project, roles come from the database, viewer updates are tested and dropped, awareness identity is server-stamped, and messages are size-limited and validated.
+- **"What does Postgres actually store?"** Opaque Yjs binary: an append-only log of merged updates plus periodic full-state snapshots. It's the same idea as a database write-ahead log plus checkpoints.

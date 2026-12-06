@@ -13,7 +13,8 @@ services:
       POSTGRES_USER: paircode
       POSTGRES_PASSWORD: paircode
       POSTGRES_DB: paircode
-    ports: ["5432:5432"]
+    # Host port 5433: a locally installed PostgreSQL often already owns 5432.
+    ports: ["5433:5432"]
     volumes:
       # Postgres 18 images keep data under /var/lib/postgresql/18/docker.
       - pgdata:/var/lib/postgresql
@@ -75,6 +76,8 @@ services:
       SYNC_INSTANCE_ID: sync-1
       REDIS_URL: redis://redis:6379
       DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
+      # From .env; the fallback only exists so CI's smoke test runs without one.
+      SYNC_JWT_SECRET: ${SYNC_JWT_SECRET:-insecure-local-only-sync-secret-0000000000}
     ports: ["4000:4000"]
     depends_on:
       redis: { condition: service_healthy }
@@ -88,6 +91,12 @@ services:
       S3_ENDPOINT: http://s3:8333
       S3_ACCESS_KEY: paircode
       S3_SECRET_KEY: paircode-secret
+      SYNC_JWT_SECRET: ${SYNC_JWT_SECRET:-insecure-local-only-sync-secret-0000000000}
+      AUTH_SECRET: ${AUTH_SECRET:-insecure-local-only-auth-secret-0000000000}
+      AUTH_TRUST_HOST: "true"
+      AUTH_GITHUB_ID: ${AUTH_GITHUB_ID:-}
+      AUTH_GITHUB_SECRET: ${AUTH_GITHUB_SECRET:-}
+      # Dev login is never available in this production-mode image.
     ports: ["3000:3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }

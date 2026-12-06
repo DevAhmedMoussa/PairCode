@@ -2,7 +2,7 @@
 
 A browser-based, real-time collaborative code editor: several developers edit the same files at once, with live cursors and follow mode, built on Yjs CRDTs. See [docs/SPEC.md](docs/SPEC.md).
 
-> Status: **Phase 1**. Two people can edit one shared demo file in real time with live cursors: open http://localhost:3000/demo in two windows. How the sync works: [docs/sync-protocol.md](docs/sync-protocol.md).
+> Status: **Phase 2**. Sign in with GitHub, create a project, invite people as editors or viewers, and edit together in real time. Documents are stored in Postgres (update log + snapshots) and cached in the browser. How the sync works: [docs/sync-protocol.md](docs/sync-protocol.md).
 
 ## Run locally
 
@@ -20,10 +20,23 @@ Without Docker for the apps (Node 24, pnpm 10):
 
 ```sh
 pnpm install
-cp .env.example .env    # point DATABASE_URL at your Postgres
-pnpm db:deploy          # apply migrations
-pnpm dev                # web on :3000, sync on :4000
+cp .env.example .env               # one root .env drives web, sync and Prisma
+docker compose up -d postgres redis
+pnpm db:deploy                     # apply migrations
+pnpm dev                           # web on :3000, sync on :4000
 ```
+
+- The compose Postgres is published on host port **5433** (5432 is usually taken by a local install); `.env.example` already points there.
+- Set `SYNC_JWT_SECRET` and `AUTH_SECRET` in `.env` to random strings of at least 32 characters (`openssl rand -base64 32`).
+- **GitHub sign-in:** create an OAuth app at GitHub → Settings → Developer settings → OAuth Apps, with callback URL `http://localhost:3000/api/auth/callback/github`, and put its id and secret in `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET`.
+- **Dev login (no GitHub needed):** with `AUTH_DEV_LOGIN=true` the sign-in page offers fixed test users Ana, Omar and Vera. It refuses to start in production. To be two people at once, use `http://localhost:3000` in one tab and `http://127.0.0.1:3000` in another: they have separate cookies.
+- `docker compose up` runs the web image in production mode, so it has GitHub sign-in only.
+- Database integration tests run only when `TEST_DATABASE_URL` is set (CI sets it). Locally they use a separate database, which you create once:
+
+  ```sh
+  docker compose exec postgres createdb -U paircode paircode_test
+  DATABASE_URL=postgresql://paircode:paircode@localhost:5433/paircode_test pnpm db:deploy
+  ```
 
 ## Scripts
 

@@ -3,7 +3,7 @@
 // spelled out so the schema is valid; field names and types are unchanged.
 
 generator client {
-  provider = "prisma-client"
+  provider            = "prisma-client"
   output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   runtime             = "nodejs"
@@ -18,6 +18,11 @@ enum Role {
   OWNER
   EDITOR
   VIEWER
+}
+
+enum DocKind {
+  PROJECT
+  FILE
 }
 
 model User {
@@ -39,6 +44,7 @@ model Project {
   createdAt DateTime        @default(now())
   members   ProjectMember[]
   invites   Invite[]
+  documents Document[]
 
   @@index([ownerId])
 }
@@ -47,21 +53,39 @@ model ProjectMember {
   projectId String
   userId    String
   role      Role
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([projectId, userId])
   @@index([userId])
 }
 
 model Invite {
-  token     String   @id
+  token     String    @id
   projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   role      Role
   expiresAt DateTime
   maxUses   Int?
-  uses      Int      @default(0)
+  uses      Int       @default(0)
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  @@index([projectId])
+}
+
+/// Registry of every Yjs document and the project that owns it (not in the spec's sketch).
+/// The sync server only opens rooms listed here, and checks the room's project against the
+/// connection's token. Deleting a project cascades to its documents, logs and snapshots.
+model Document {
+  name      String        @id // 'project:{id}' or 'file:{id}'
+  kind      DocKind
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  updates   DocUpdate[]
+  snapshots DocSnapshot[]
 
   @@index([projectId])
 }
@@ -70,6 +94,7 @@ model Invite {
 model DocUpdate {
   id        BigInt   @id @default(autoincrement())
   docName   String // 'project:{id}' or 'file:{id}'
+  document  Document @relation(fields: [docName], references: [name], onDelete: Cascade)
   update    Bytes
   createdAt DateTime @default(now())
 
@@ -80,6 +105,7 @@ model DocUpdate {
 model DocSnapshot {
   id           BigInt   @id @default(autoincrement())
   docName      String
+  document     Document @relation(fields: [docName], references: [name], onDelete: Cascade)
   state        Bytes // Y.encodeStateAsUpdate
   stateVector  Bytes
   lastUpdateId BigInt // log entries up to here are included

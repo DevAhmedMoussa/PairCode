@@ -32,6 +32,8 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgresql://paircode:paircode@localhost:5432/paircode
+      # Integration tests (sync persistence, web project rules) run against the same database.
+      TEST_DATABASE_URL: postgresql://paircode:paircode@localhost:5432/paircode
       REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4

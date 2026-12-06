@@ -1,18 +1,7 @@
-import type { AwarenessUser } from "@paircode/protocol";
+import { CURSOR_COLORS, type AwarenessUser } from "@paircode/protocol";
 
-/** Cursor colours: distinct hues, all readable with white label text. */
-export const CURSOR_COLORS = [
-  "#e11d48",
-  "#2563eb",
-  "#16a34a",
-  "#d97706",
-  "#9333ea",
-  "#0891b2",
-  "#db2777",
-  "#4f46e5",
-  "#65a30d",
-  "#ea580c",
-] as const;
+// Re-exported so editor code and tests keep one import site.
+export { CURSOR_COLORS };
 
 const ADJECTIVES: [string, ...string[]] = [
   "Swift",

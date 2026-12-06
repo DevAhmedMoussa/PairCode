@@ -23,6 +23,3 @@ export const SyncStep = {
   update: 2,
 } as const;
 export type SyncStep = (typeof SyncStep)[keyof typeof SyncStep];
-
-/** Phase 1 uses one hard-coded document until projects exist (Phase 3). */
-export const DEMO_FILE_ID = "demo";
