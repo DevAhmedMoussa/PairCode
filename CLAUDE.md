@@ -29,3 +29,7 @@ Also: pnpm typecheck | pnpm build | pnpm format | pnpm db:migrate | pnpm db:depl
 - Integration tests need `TEST_DATABASE_URL` (CI sets it); env vars a turbo task needs must be listed in turbo.json (strict env mode).
 - Sync auth: token = identity + project; role always read from Postgres at join. See docs/adr/0003.
 - Web business rules live in apps/web/lib/server/projects.ts (route handlers stay thin) and are tested against Postgres.
+- Rooms: `project:{id}` = file tree (`Y.Map "files"`, validated by apps/sync/src/project-guard.ts) + all presence; `file:{id}` = text only, joined per open tab. New files are registered over REST before entering the tree (ADR 0004).
+- Multi-instance (ADR 0005): apps/sync/src/redis-bridge.ts (`doc:`/`aw:` channels, hello catch-up), `persist:{doc}` lease in persistence.ts, limits in limits.ts, metrics on SYNC_METRICS_PORT (9464). Tests use MemoryHub/MemoryLocks; real Redis only with `TEST_REDIS_URL`.
+- Playwright output goes to the OS temp dir: anything written under apps/web makes the Next dev server reload the page.
+- Don't `pnpm add` while the web dev server runs: pnpm may relink `next` and Turbopack then needs `apps/web/.next` cleared.

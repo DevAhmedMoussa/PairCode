@@ -5,3 +5,4 @@
 **/generated
 .git
 .env
+load-tests/results

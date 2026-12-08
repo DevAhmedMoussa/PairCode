@@ -35,6 +35,8 @@ jobs:
       # Integration tests (sync persistence, web project rules) run against the same database.
       TEST_DATABASE_URL: postgresql://paircode:paircode@localhost:5432/paircode
       REDIS_URL: redis://localhost:6379
+      # The Redis bridge test runs against the service container too.
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -50,6 +52,58 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  e2e:
+    name: Playwright end-to-end
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: paircode
+          POSTGRES_PASSWORD: paircode
+          POSTGRES_DB: paircode
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U paircode -d paircode"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://paircode:paircode@localhost:5432/paircode
+      REDIS_URL: redis://localhost:6379
+      SYNC_PORT: "4000"
+      SYNC_JWT_SECRET: ci-only-sync-secret-000000000000000000000000
+      NEXT_PUBLIC_SYNC_URL: ws://localhost:4000
+      AUTH_SECRET: ci-only-auth-secret-000000000000000000000000
+      AUTH_TRUST_HOST: "true"
+      # Tests sign in through the dev login; the web app runs in dev mode for this job only.
+      AUTH_DEV_LOGIN: "true"
+      PW_OUTPUT_DIR: ${{ github.workspace }}/e2e-results
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:deploy
+      - run: pnpm turbo run build --filter=@paircode/web^...
+      - run: pnpm --filter @paircode/web exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: e2e-results
+          retention-days: 7
 
   compose:
     name: Docker Compose smoke test

@@ -28,7 +28,8 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out/sync ./
 USER node
-EXPOSE 4000
+# 4000: WebSocket + /healthz (public). 9464: Prometheus /metrics (private).
+EXPOSE 4000 9464
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.SYNC_PORT||4000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/index.js"]
@@ -44,3 +45,10 @@ EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "apps/web/server.js"]
+
+# ---- load test: the driver and the sync instances it starts, in one Linux container ----
+# `docker compose --profile load run --rm load` (see docs/results.md). Not a production image.
+FROM build AS load
+ENV NODE_ENV=production
+WORKDIR /repo/load-tests
+ENTRYPOINT ["node", "dist/run.js"]

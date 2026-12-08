@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - load-tests
 
 onlyBuiltDependencies:
   - "@prisma/engines"

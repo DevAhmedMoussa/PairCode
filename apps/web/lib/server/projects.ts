@@ -1,7 +1,16 @@
 import { randomBytes } from "node:crypto";
 import * as Y from "yjs";
 import type { PrismaClient, Role } from "@paircode/db";
-import { fileRoom, projectRoom, signSyncToken, type AwarenessUser } from "@paircode/protocol";
+import {
+  FILES_MAP,
+  LIMITS,
+  canEdit,
+  fileRoom,
+  projectRoom,
+  signSyncToken,
+  type AwarenessUser,
+  type FileEntry,
+} from "@paircode/protocol";
 
 /**
  * Business rules for projects, members and invites. Route handlers stay thin: they
@@ -21,12 +30,9 @@ export class HttpError extends Error {
 const notFound = () => new HttpError(404, "Not found");
 const forbidden = () => new HttpError(403, "Forbidden");
 
-/**
- * Phase 2: each project has one file, whose id equals the project id (room
- * `file:{projectId}`). Phase 3 replaces this with the file tree.
- */
-export function mainFileId(projectId: string): string {
-  return projectId;
+/** File ids: 96 random bits, URL- and room-name-safe. */
+function newFileId(): string {
+  return randomBytes(12).toString("base64url");
 }
 
 /** Returns the caller's role, or throws 404 (not 403, so project ids can't be probed). */
@@ -56,23 +62,91 @@ function welcomeUpdate(projectName: string): Uint8Array {
   return Y.encodeStateAsUpdate(doc);
 }
 
+/** A project-document update that adds one file-tree entry. */
+function treeEntryUpdate(fileId: string, entry: FileEntry): Uint8Array {
+  const doc = new Y.Doc();
+  doc.getMap(FILES_MAP).set(fileId, entry);
+  return Y.encodeStateAsUpdate(doc);
+}
+
 export async function createProject(db: PrismaClient, userId: string, name: string) {
   return db.$transaction(async (tx) => {
     const project = await tx.project.create({
       data: { name, ownerId: userId, members: { create: { userId, role: "OWNER" } } },
       select: { id: true, name: true },
     });
-    const fileDoc = fileRoom(mainFileId(project.id));
+    const fileId = newFileId();
+    const projectDoc = projectRoom(project.id);
+    const fileDoc = fileRoom(fileId);
     await tx.document.createMany({
       data: [
-        { name: projectRoom(project.id), kind: "PROJECT", projectId: project.id },
+        { name: projectDoc, kind: "PROJECT", projectId: project.id },
         { name: fileDoc, kind: "FILE", projectId: project.id },
       ],
     });
-    await tx.docUpdate.create({
-      data: { docName: fileDoc, update: Buffer.from(welcomeUpdate(name)) },
+    const tree = treeEntryUpdate(fileId, {
+      path: "main.ts",
+      isDir: false,
+      createdBy: userId,
+      createdAt: Date.now(),
+    });
+    await tx.docUpdate.createMany({
+      data: [
+        { docName: projectDoc, update: Buffer.from(tree) },
+        { docName: fileDoc, update: Buffer.from(welcomeUpdate(name)) },
+      ],
     });
     return project;
+  });
+}
+
+/**
+ * Registers a new file's content document and returns its id. The client then adds the
+ * file-tree entry to the project document. In this order the sync server only ever opens
+ * documents that exist in Postgres (no room spam), and an entry never points at a document
+ * that can't be opened. An id that is never used is an empty, harmless row.
+ */
+export async function createFile(db: PrismaClient, projectId: string, actorId: string) {
+  const role = await requireMember(db, projectId, actorId);
+  if (!canEdit(role)) throw forbidden();
+  const count = await db.document.count({ where: { projectId, kind: "FILE" } });
+  if (count >= LIMITS.maxFilesPerProject) {
+    throw new HttpError(409, `A project can have at most ${LIMITS.maxFilesPerProject} files`);
+  }
+  const fileId = newFileId();
+  await db.document.create({ data: { name: fileRoom(fileId), kind: "FILE", projectId } });
+  return { fileId };
+}
+
+/**
+ * Phase 2 projects had one file with id = projectId and an empty project document. Give
+ * them a file tree once: only when the project document has never been written (no log
+ * rows, no snapshots), so a tree that was emptied on purpose is left alone.
+ */
+export async function ensureProjectTree(db: PrismaClient, projectId: string): Promise<void> {
+  const projectDoc = projectRoom(projectId);
+  const [legacyFile, rows, snapshots] = await Promise.all([
+    db.document.findUnique({ where: { name: fileRoom(projectId) }, select: { name: true } }),
+    db.docUpdate.count({ where: { docName: projectDoc } }),
+    db.docSnapshot.count({ where: { docName: projectDoc } }),
+  ]);
+  if (!legacyFile || rows > 0 || snapshots > 0) return;
+  const project = await db.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: { ownerId: true, createdAt: true },
+  });
+  // Deterministic content and client id: if two page loads race, both rows hold the same
+  // operation and Yjs applies it once.
+  const doc = new Y.Doc();
+  doc.clientID = 1;
+  doc.getMap(FILES_MAP).set(projectId, {
+    path: "main.ts",
+    isDir: false,
+    createdBy: project.ownerId,
+    createdAt: project.createdAt.getTime(),
+  } satisfies FileEntry);
+  await db.docUpdate.create({
+    data: { docName: projectDoc, update: Buffer.from(Y.encodeStateAsUpdate(doc)) },
   });
 }
 

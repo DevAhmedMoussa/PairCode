@@ -1,10 +1,25 @@
-# Local stack. Phase 0: postgres, redis, s3 (SeaweedFS), migrations, web, one sync instance.
-# Phase 4 adds a second sync instance behind nginx; Prometheus/Grafana come with metrics.
+# Local stack: postgres, redis, s3 (SeaweedFS), migrations, web, two sync instances behind
+# nginx (so cross-instance sync is exercised all the time), Prometheus and Grafana.
 name: paircode
 
 x-app-build: &app-build
   context: .
   dockerfile: infra/docker/Dockerfile
+
+x-sync: &sync
+  build: { <<: *app-build, target: sync }
+  environment: &sync-env
+    SYNC_PORT: "4000"
+    SYNC_METRICS_PORT: "9464"
+    REDIS_URL: redis://redis:6379
+    DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
+    # From .env; the fallback only exists so CI's smoke test runs without one.
+    SYNC_JWT_SECRET: ${SYNC_JWT_SECRET:-insecure-local-only-sync-secret-0000000000}
+  # Graceful shutdown flushes every document and releases its locks; give it time.
+  stop_grace_period: 20s
+  depends_on:
+    redis: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
 
 services:
   postgres:
@@ -69,19 +84,48 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"
 
+  sync-1:
+    <<: *sync
+    environment: { <<: *sync-env, SYNC_INSTANCE_ID: sync-1 }
+
+  sync-2:
+    <<: *sync
+    environment: { <<: *sync-env, SYNC_INSTANCE_ID: sync-2 }
+
+  # Browsers connect to ws://localhost:4000; nginx spreads them over the instances.
   sync:
-    build: { <<: *app-build, target: sync }
-    environment:
-      SYNC_PORT: "4000"
-      SYNC_INSTANCE_ID: sync-1
-      REDIS_URL: redis://redis:6379
-      DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
-      # From .env; the fallback only exists so CI's smoke test runs without one.
-      SYNC_JWT_SECRET: ${SYNC_JWT_SECRET:-insecure-local-only-sync-secret-0000000000}
+    image: nginx:1.29-alpine
+    volumes:
+      - ./infra/nginx/sync.conf:/etc/nginx/conf.d/default.conf:ro
     ports: ["4000:4000"]
     depends_on:
-      redis: { condition: service_healthy }
-      migrate: { condition: service_completed_successfully }
+      sync-1: { condition: service_healthy }
+      sync-2: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+    depends_on: [sync-1, sync-2]
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/sync.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    # 3000 is the web app.
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
 
   web:
     build: { <<: *app-build, target: web }
@@ -102,6 +146,20 @@ services:
       migrate: { condition: service_completed_successfully }
       s3-init: { condition: service_completed_successfully }
       sync: { condition: service_healthy }
+
+  # Load and chaos test (not started by `up`): docker compose --profile load run --rm load
+  load:
+    profiles: ["load"]
+    build: { <<: *app-build, target: load }
+    environment:
+      DATABASE_URL: postgresql://paircode:paircode@postgres:5432/paircode
+      REDIS_URL: redis://redis:6379
+      SYNC_JWT_SECRET: ${SYNC_JWT_SECRET:-insecure-local-only-sync-secret-0000000000}
+    volumes:
+      - ./load-tests/results:/repo/load-tests/results
+    depends_on:
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
 
 volumes:
   pgdata:

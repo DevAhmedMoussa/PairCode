@@ -4,6 +4,8 @@ import { WebsocketProvider } from "y-websocket";
 import { signSyncToken, type Role } from "@paircode/protocol";
 import { MemoryAccessStore, createAuthorizer } from "../src/auth.js";
 import { MemoryDocStore, type DocStore, type PersistenceOptions } from "../src/persistence.js";
+import type { Bus, LockService } from "../src/bus.js";
+import type { RoomLimits } from "../src/limits.js";
 import { startSyncServer, type SyncServer } from "../src/server.js";
 
 export const SECRET = "test-secret-".padEnd(40, "x");
@@ -21,7 +23,7 @@ export type TestEnv = {
   access: MemoryAccessStore;
   store: DocStore | null;
   /** Registers a fresh document in PROJECT and returns its room name. */
-  room: () => string;
+  room: (kind?: "file" | "project") => string;
   /** Makes `userId` a member of PROJECT with `role` and returns a valid token. */
   token: (userId: string, role?: Role, projectId?: string) => Promise<string>;
   client: (room: string, token: string, opts?: { connect?: boolean }) => TestClient;
@@ -30,9 +32,9 @@ export type TestEnv = {
 
 let roomCounter = 0;
 /** A fresh, valid room name per test. */
-export function uniqueRoom(): string {
+export function uniqueRoom(kind: "file" | "project" = "file"): string {
   roomCounter += 1;
-  return `file:t${process.pid}_${roomCounter}`;
+  return `${kind}:t${process.pid}_${roomCounter}`;
 }
 
 export async function startTestEnv(
@@ -43,6 +45,12 @@ export async function startTestEnv(
     heartbeatIntervalMs?: number;
     roomIdleMs?: number;
     port?: number;
+    instanceId?: string;
+    bus?: Bus | null;
+    locks?: LockService | null;
+    lockTtlMs?: number;
+    roomLimits?: Partial<RoomLimits>;
+    metricsPort?: number | null;
   } = {},
 ): Promise<TestEnv> {
   const access = opts.access ?? new MemoryAccessStore();
@@ -50,20 +58,25 @@ export async function startTestEnv(
   const server = await startSyncServer({
     port: opts.port ?? 0,
     host: "127.0.0.1",
-    instanceId: "test",
+    instanceId: opts.instanceId ?? "test",
     authorize: createAuthorizer(SECRET, access),
     store,
     persistence: opts.persistence,
     heartbeatIntervalMs: opts.heartbeatIntervalMs,
     roomIdleMs: opts.roomIdleMs,
+    bus: opts.bus,
+    locks: opts.locks,
+    lockTtlMs: opts.lockTtlMs,
+    roomLimits: opts.roomLimits,
+    metricsPort: opts.metricsPort,
   });
   const clients: TestClient[] = [];
   return {
     server,
     access,
     store,
-    room: () => {
-      const name = uniqueRoom();
+    room: (kind = "file") => {
+      const name = uniqueRoom(kind);
       access.addDocument(name, PROJECT);
       return name;
     },

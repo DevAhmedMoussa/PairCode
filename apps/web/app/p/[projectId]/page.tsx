@@ -2,15 +2,17 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppHeader } from "@/components/app-header";
-import CollaborativeEditor from "@/components/collaborative-editor-loader";
+import Workspace from "@/components/workspace/workspace-loader";
 import { db } from "@/lib/server/db";
-import { HttpError, getProjectForMember, mainFileId } from "@/lib/server/projects";
+import { HttpError, ensureProjectTree, getProjectForMember } from "@/lib/server/projects";
 
 type Props = { params: Promise<{ projectId: string }> };
 
 async function load(projectId: string, userId: string) {
   try {
-    return await getProjectForMember(db(), projectId, userId);
+    const project = await getProjectForMember(db(), projectId, userId);
+    await ensureProjectTree(db(), project.id); // one-time upgrade of Phase 2 projects
+    return project;
   } catch (err) {
     if (err instanceof HttpError && err.status === 404) notFound();
     throw err;
@@ -36,11 +38,7 @@ export default async function ProjectPage({ params }: Props) {
         </Link>
       </AppHeader>
       <div className="min-h-0 flex-1">
-        <CollaborativeEditor
-          projectId={project.id}
-          fileId={mainFileId(project.id)}
-          role={project.role}
-        />
+        <Workspace projectId={project.id} role={project.role} />
       </div>
     </div>
   );

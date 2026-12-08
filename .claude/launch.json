@@ -6,6 +6,19 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@paircode/web", "dev"],
       "port": 3000
+    },
+    {
+      "name": "sync-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@paircode/sync",
+        "exec",
+        "tsx",
+        "--env-file-if-exists=../../.env",
+        "src/index.ts"
+      ],
+      "port": 4000
     }
   ]
 }

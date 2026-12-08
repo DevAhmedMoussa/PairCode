@@ -16,8 +16,8 @@ export default tseslint.config(
     },
   },
   {
-    // Tests may assert presence with `!` after checking it; production code may not.
-    files: ["**/test/**/*.ts"],
+    // Tests (and the load-test driver) may assert presence with `!`; production code may not.
+    files: ["**/test/**/*.ts", "load-tests/**/*.ts"],
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
 );

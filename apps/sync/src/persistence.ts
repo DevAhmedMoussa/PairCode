@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { TIMINGS } from "@paircode/protocol";
+import type { LockService } from "./bus.js";
 
 /**
  * Storage for Yjs documents: an append-only log of updates, periodically compacted into
@@ -37,6 +38,8 @@ export type PersistenceOptions = {
   compactAfterMs?: number;
   retainSnapshotsMs?: number;
   onError?: (err: unknown) => void;
+  /** Called with the duration of every successful log write (metrics). */
+  onFlush?: (seconds: number) => void;
 };
 
 export const PERSISTENCE_DEFAULTS = {
@@ -75,13 +78,21 @@ export async function loadDoc(
  * the next handshake, so nothing is lost overall.
  *
  * Flushes are serialised through a promise chain, so log rows are written in order.
+ *
+ * With several instances, only the one holding the document's persistence lock writes
+ * (`writer`). The others drop what they would have buffered: the writer receives the same
+ * updates through Redis. When an instance becomes the writer (the previous one crashed or
+ * unloaded the room), it writes its whole state once, which covers anything the previous
+ * writer had buffered but not flushed. Yjs ignores what Postgres already has on load.
  */
 export class DocPersistence {
   private buffer: Uint8Array[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
-  private readonly opts: Required<Omit<PersistenceOptions, "onError">> & {
+  private active: boolean;
+  private readonly opts: Required<Omit<PersistenceOptions, "onError" | "onFlush">> & {
     onError: (err: unknown) => void;
+    onFlush: (seconds: number) => void;
   };
 
   constructor(
@@ -89,16 +100,43 @@ export class DocPersistence {
     private readonly docName: string,
     private readonly doc: Y.Doc,
     state: { logRows: number; lastId: bigint; lastSnapshotAt: number },
-    options: PersistenceOptions = {},
+    options: PersistenceOptions & { writer?: boolean } = {},
   ) {
+    const { writer = true, ...rest } = options;
     this.opts = {
       ...PERSISTENCE_DEFAULTS,
       onError: (err) => console.error(`[persist ${docName}]`, err),
-      ...options,
+      onFlush: () => undefined,
+      ...rest,
     };
+    this.active = writer;
     this.logRows = state.logRows;
     this.lastId = state.lastId;
     this.lastSnapshotAt = state.lastSnapshotAt;
+  }
+
+  /** Whether this instance writes the document (holds its persistence lock). */
+  get writer(): boolean {
+    return this.active;
+  }
+
+  /**
+   * Called when the persistence lock is gained or lost. Gaining it writes the full state
+   * once; losing it drops the buffer (the new writer has, or will write, those updates).
+   */
+  setWriter(writer: boolean): void {
+    if (writer === this.active) return;
+    this.active = writer;
+    if (writer) {
+      this.buffer.push(Y.encodeStateAsUpdate(this.doc));
+      void this.flush();
+    } else {
+      this.buffer = [];
+      if (this.timer) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+    }
   }
 
   /** Log rows written since the last snapshot. */
@@ -112,6 +150,7 @@ export class DocPersistence {
   }
 
   enqueue(update: Uint8Array): void {
+    if (!this.active) return;
     this.buffer.push(update);
     if (this.buffer.length >= this.opts.flushMaxUpdates) {
       void this.flush();
@@ -127,12 +166,15 @@ export class DocPersistence {
         clearTimeout(this.timer);
         this.timer = null;
       }
+      if (!this.active) return;
       if (this.buffer.length > 0) {
         const batch = this.buffer;
         this.buffer = [];
+        const started = performance.now();
         try {
           this.lastId = await this.store.append(this.docName, Y.mergeUpdates(batch));
           this.logRows += 1;
+          this.opts.onFlush((performance.now() - started) / 1000);
         } catch (err) {
           // Keep the updates for the next attempt rather than dropping them.
           this.buffer = batch.concat(this.buffer);
@@ -151,7 +193,9 @@ export class DocPersistence {
   /** Flushes, then always snapshots (used when unloading and on shutdown). */
   async close(): Promise<void> {
     await this.flush();
-    this.chain = this.chain.then(() => (this.logRows > 0 ? this.compactNow() : undefined));
+    this.chain = this.chain.then(() =>
+      this.active && this.logRows > 0 ? this.compactNow() : undefined,
+    );
     await this.chain;
   }
 
@@ -175,6 +219,64 @@ export class DocPersistence {
       this.lastSnapshotAt = Date.now();
     } catch (err) {
       this.opts.onError(err);
+    }
+  }
+}
+
+/**
+ * Keeps the persistence lock for one document while it is loaded: tries to take or extend
+ * it every third of the TTL, so a holder renews twice before the lock could expire.
+ *
+ * If the lock service is unreachable we can't prove we still hold the lock. We keep the
+ * last known answer until a full TTL has passed without a successful check, then stop
+ * writing. Edits stay in memory (and in every client), and whoever gets the lock once
+ * Redis is back writes its full state.
+ */
+export class PersistLease {
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private lastOk = Date.now();
+  private stopped = false;
+  holder = false;
+  onChange: (holder: boolean) => void = () => undefined;
+
+  constructor(
+    private readonly locks: LockService,
+    readonly key: string,
+    private readonly owner: string,
+    private readonly ttlMs: number = TIMINGS.persistLockTtlMs,
+  ) {}
+
+  /** First attempt (awaited, so the caller knows whether it writes), then periodic renewal. */
+  async start(): Promise<void> {
+    await this.tick();
+    if (this.stopped) return;
+    this.timer = setInterval(() => void this.tick(), Math.max(10, Math.floor(this.ttlMs / 3)));
+    this.timer.unref();
+  }
+
+  private async tick(): Promise<void> {
+    let holder: boolean;
+    try {
+      holder = await this.locks.hold(this.key, this.owner, this.ttlMs);
+      this.lastOk = Date.now();
+    } catch (err) {
+      console.error(`[lock ${this.key}]`, (err as Error).message);
+      if (Date.now() - this.lastOk < this.ttlMs) return;
+      holder = false;
+    }
+    if (this.stopped || holder === this.holder) return;
+    this.holder = holder;
+    this.onChange(holder);
+  }
+
+  /** Stops renewing; with `release`, frees the lock at once so another instance can take it. */
+  async stop(release: boolean): Promise<void> {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (release && this.holder) {
+      this.holder = false;
+      await this.locks.release(this.key, this.owner).catch(() => undefined);
     }
   }
 }

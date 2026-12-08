@@ -2,7 +2,14 @@ import type { IncomingMessage } from "node:http";
 import type { RawData, WebSocket } from "ws";
 import { CLOSE_CODES, parseRoom } from "@paircode/protocol";
 import type { Authorizer } from "./auth.js";
-import { ForbiddenError, ProtocolError, type Peer, type Room, type RoomManager } from "./rooms.js";
+import { CloseError, backpressure } from "./limits.js";
+import type { Peer, Room, RoomManager } from "./rooms.js";
+
+/** Hooks for metrics; all optional. */
+export type ConnectionHooks = {
+  onClose?: (code: number) => void;
+  onAwarenessDropped?: () => void;
+};
 
 /** y-websocket puts the room in the path and our params in the query: /file:abc?token=... */
 export function parseConnectionUrl(url: string | undefined): {
@@ -48,10 +55,16 @@ export function handleConnection(
   req: IncomingMessage,
   rooms: RoomManager,
   authorize: Authorizer,
+  hooks: ConnectionHooks = {},
 ): void {
+  const close = (code: number, reason: string) => {
+    hooks.onClose?.(code);
+    socket.close(code, reason);
+  };
+
   const { roomName, token } = parseConnectionUrl(req.url);
   if (!roomName) {
-    socket.close(CLOSE_CODES.badRequest, "invalid room name");
+    close(CLOSE_CODES.badRequest, "invalid room name");
     return;
   }
 
@@ -67,16 +80,16 @@ export function handleConnection(
     try {
       ready.room.handleMessage(ready.peer, bytes);
     } catch (err) {
-      if (err instanceof ForbiddenError) socket.close(CLOSE_CODES.forbidden, "viewers cannot edit");
-      else if (err instanceof ProtocolError)
-        socket.close(CLOSE_CODES.badRequest, "malformed message");
+      // 4400 malformed, 4003 viewer editing, 4008 rate limited, 4009 document too large.
+      // The reason is generic on purpose: details stay in the server's logs.
+      if (err instanceof CloseError) close(err.code, closeReason(err.code));
       else throw err;
     }
   };
 
   socket.on("message", (data, isBinary) => {
     if (!isBinary) {
-      socket.close(CLOSE_CODES.badRequest, "binary messages only");
+      close(CLOSE_CODES.badRequest, "binary messages only");
       return;
     }
     handle(toBytes(data));
@@ -91,17 +104,39 @@ export function handleConnection(
     const auth = await authorize(roomName, token);
     if (closed) return;
     if (!auth.ok) {
-      socket.close(auth.code, auth.reason);
+      close(auth.code, auth.reason);
       return;
     }
     const peer: Peer = {
       user: auth.user,
       role: auth.role,
-      send(message) {
-        if (socket.readyState === socket.OPEN) socket.send(message);
+      send(message, ephemeral = false) {
+        if (socket.readyState !== socket.OPEN) return;
+        // Backpressure (spec): a slow reader first loses awareness, which is ephemeral and
+        // superseded by the next state anyway; past 8 MB it is dropped and will catch up
+        // with a fresh handshake on reconnect. Document updates are never skipped.
+        switch (backpressure(socket.bufferedAmount, ephemeral)) {
+          case "send":
+            socket.send(message);
+            break;
+          case "drop":
+            hooks.onAwarenessDropped?.();
+            break;
+          case "close":
+            hooks.onClose?.(1013);
+            socket.terminate();
+            break;
+        }
       },
     };
-    const room = await rooms.join(roomName, peer);
+    let room: Room;
+    try {
+      room = await rooms.join(roomName, peer);
+    } catch (err) {
+      if (!(err instanceof CloseError)) throw err;
+      if (!closed) close(err.code, closeReason(err.code));
+      return;
+    }
     if (closed) {
       rooms.leave(room, peer);
       return;
@@ -110,6 +145,21 @@ export function handleConnection(
     for (const bytes of queue.splice(0)) handle(bytes);
   })().catch((err: unknown) => {
     console.error(`[sync] failed to open ${roomName}`, err);
-    if (!closed) socket.close(1011, "internal error");
+    if (!closed) close(1011, "internal error");
   });
+}
+
+function closeReason(code: number): string {
+  switch (code) {
+    case CLOSE_CODES.forbidden:
+      return "viewers cannot edit";
+    case CLOSE_CODES.rateLimited:
+      return "too many updates";
+    case CLOSE_CODES.tooLarge:
+      return "document too large";
+    case CLOSE_CODES.roomFull:
+      return "room is full";
+    default:
+      return "malformed message";
+  }
 }

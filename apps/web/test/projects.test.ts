@@ -1,13 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createPrismaClient, type PrismaClient } from "@paircode/db";
-import { verifySyncToken } from "@paircode/protocol";
+import { FILES_MAP, verifySyncToken, type FileEntry } from "@paircode/protocol";
 import {
   HttpError,
   acceptInvite,
   changeRole,
+  createFile,
   createInvite,
   createProject,
+  ensureProjectTree,
   describeInvite,
   issueSyncToken,
   listProjects,
@@ -56,16 +58,59 @@ describe.skipIf(!url)("projects, members and invites (real Postgres)", () => {
     return p.id;
   }
 
-  it("creating a project makes the owner a member, registers its documents and seeds content", async () => {
+  async function readDoc(name: string): Promise<Y.Doc> {
+    const doc = new Y.Doc();
+    const rows = await db.docUpdate.findMany({ where: { docName: name }, orderBy: { id: "asc" } });
+    for (const r of rows) Y.applyUpdate(doc, new Uint8Array(r.update));
+    return doc;
+  }
+
+  it("creating a project makes the owner a member, seeds a file tree and the first file", async () => {
     const id = await newProject();
     expect((await listProjects(db, ids.owner)).find((p) => p.id === id)?.role).toBe("OWNER");
-    const docs = await db.document.findMany({ where: { projectId: id }, orderBy: { name: "asc" } });
-    expect(docs.map((d) => d.name)).toEqual([`file:${id}`, `project:${id}`]);
 
-    const rows = await db.docUpdate.findMany({ where: { docName: `file:${id}` } });
-    const doc = new Y.Doc();
-    for (const r of rows) Y.applyUpdate(doc, new Uint8Array(r.update));
-    expect(doc.getText("content").toString()).toContain("Project");
+    const tree = (await readDoc(`project:${id}`)).getMap<FileEntry>(FILES_MAP);
+    expect(tree.size).toBe(1);
+    const [fileId, entry] = [...tree.entries()][0]!;
+    expect(entry.path).toBe("main.ts");
+    expect(entry.createdBy).toBe(ids.owner);
+
+    const docs = await db.document.findMany({ where: { projectId: id } });
+    expect(docs.map((d) => d.name).sort()).toEqual([`file:${fileId}`, `project:${id}`].sort());
+    expect((await readDoc(`file:${fileId}`)).getText("content").toString()).toContain("Project");
+  });
+
+  it("createFile: editors register documents, viewers can't, strangers get 404", async () => {
+    const id = await newProject();
+    await db.projectMember.createMany({
+      data: [
+        { projectId: id, userId: ids.editor, role: "EDITOR" },
+        { projectId: id, userId: ids.viewer, role: "VIEWER" },
+      ],
+    });
+    const { fileId } = await createFile(db, id, ids.editor);
+    expect(fileId).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    const doc = await db.document.findUnique({ where: { name: `file:${fileId}` } });
+    expect(doc?.projectId).toBe(id);
+    await expectStatus(createFile(db, id, ids.viewer), 403);
+    await expectStatus(createFile(db, id, ids.stranger), 404);
+  });
+
+  it("ensureProjectTree gives a Phase 2 project its tree once, and never touches a used one", async () => {
+    const id = await newProject();
+    // Make it look like a Phase 2 project: main file id = project id, empty project doc.
+    await db.docUpdate.deleteMany({ where: { docName: `project:${id}` } });
+    await db.document.create({ data: { name: `file:${id}`, kind: "FILE", projectId: id } });
+
+    await Promise.all([ensureProjectTree(db, id), ensureProjectTree(db, id)]);
+    const tree = (await readDoc(`project:${id}`)).getMap<FileEntry>(FILES_MAP);
+    expect([...tree.keys()]).toEqual([id]);
+    expect(tree.get(id)?.path).toBe("main.ts");
+
+    // Once written, it's left alone (even if someone later empties the tree).
+    const before = await db.docUpdate.count({ where: { docName: `project:${id}` } });
+    await ensureProjectTree(db, id);
+    expect(await db.docUpdate.count({ where: { docName: `project:${id}` } })).toBe(before);
   });
 
   it("invites: accept, max uses, expiry and revocation", async () => {

@@ -18,7 +18,7 @@
     },
     "test": {
       "dependsOn": ["^build", "db:generate"],
-      "passThroughEnv": ["TEST_DATABASE_URL"]
+      "passThroughEnv": ["TEST_DATABASE_URL", "TEST_REDIS_URL"]
     },
     "dev": {
       "dependsOn": ["^build", "db:generate"],

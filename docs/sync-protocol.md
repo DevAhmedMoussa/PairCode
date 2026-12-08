@@ -152,3 +152,36 @@ Before applying a client's awareness update, the server parses it (`count`, then
 - **"Why not put the role in the JWT?"** Tokens can't be revoked before they expire. Reading the role at join time means removing someone works on their next connection. Their open socket keeps working until it drops, a known gap; Phase 4 can push revocations through Redis.
 - **"How do you stop a malicious client?"** The server never trusts the client: room ownership is checked against the token's project, roles come from the database, viewer updates are tested and dropped, awareness identity is server-stamped, and messages are size-limited and validated.
 - **"What does Postgres actually store?"** Opaque Yjs binary: an append-only log of merged updates plus periodic full-state snapshots. It's the same idea as a database write-ahead log plus checkpoints.
+
+## Phase 3 additions: a project of files
+
+Decisions and trade-offs: [ADR 0004](adr/0004-workspace-presence-and-undo.md).
+
+### Two kinds of rooms
+
+- `project:{id}`: the file tree (`Y.Map "files"`, file id → `{path, isDir, createdBy, createdAt}`) and **all presence** for the project.
+- `file:{id}`: one file's text. A client joins it only while the file is open in a tab ([apps/web/lib/collab/project-connection.ts](../apps/web/lib/collab/project-connection.ts) reference-counts them). Its awareness state is null; cursors for a file are read from the project room's presence, filtered by `activeFileId`.
+
+### Tree edits are validated on the server ([project-guard.ts](../apps/sync/src/project-guard.ts))
+
+Project-room updates from editors go through `projectUpdateError` before `Y.applyUpdate`: the update is applied to a probe copy, and each changed key must be a valid id whose value is a valid entry (the path rules are in [packages/protocol/src/files.ts](../packages/protocol/src/files.ts)), with at most 2,000 files. A bad update closes the socket with `4400` and never reaches the document. File content documents are created over REST (`POST /api/projects/:id/files`) first, so a tree entry always points at a real `Document` row in that project.
+
+### Message type 4: room broadcast
+
+"Bring everyone here" isn't state, so it doesn't belong in the document or in awareness. A client sends `[4][json {kind:"summon"}]`. The server ([rooms.ts](../apps/sync/src/rooms.ts) `handleBroadcast`):
+
+- parses it strictly (unknown kinds close with `4400`);
+- drops it silently if the same connection sent one less than 2 s ago;
+- relays `{kind, from, at}` to the other peers, with `from` taken from the verified token.
+
+The stock y-websocket client ignores unknown message types, and ours registers a handler for type 4.
+
+### Per-user undo ([packages/editor/src/session.ts](../packages/editor/src/session.ts))
+
+`new Y.UndoManager(text, { trackedOrigins: new Set([binding]) })`: only transactions whose origin is _this tab's_ Monaco binding are recorded. Remote updates arrive with the provider as origin, so they're never in the stack. Yjs undo works on item ids rather than positions, so undoing your edit after a teammate typed around it removes exactly your characters.
+
+### Questions you'll likely get (Phase 3)
+
+- **"Why a flat map for the tree instead of nested Y.Maps?"** A move is one `set` of a new path, so concurrent moves, renames and edits never conflict structurally (no cycles, no orphaned subtrees). The cost is that two people creating the same path both win; the UI marks the duplicate.
+- **"How does follow mode know where to scroll?"** Each client publishes its visible line range in awareness (throttled to 50 ms). The follower opens the same file and centres that range.
+- **"Can undo remove a teammate's text?"** No. The UndoManager only tracks our binding's origin, and the Playwright test checks it with real keystrokes.

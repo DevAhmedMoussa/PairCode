@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: sync
+    static_configs:
+      - targets: ["sync-1:9464", "sync-2:9464"]

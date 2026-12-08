@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fc from "fast-check";
+import { MemoryAccessStore } from "../src/auth.js";
+import { MemoryHub, MemoryLocks } from "../src/bus.js";
+import { MemoryDocStore } from "../src/persistence.js";
 import { startTestEnv, type TestEnv, waitFor, waitForSynced } from "./helpers.js";
 
 /**
@@ -43,6 +46,51 @@ describe("convergence through the sync server", () => {
           await waitFor(() => new Set(read()).size === 1, { timeoutMs: 5000 });
           // The server's own replica must agree as well.
           expect(env.server.rooms.get(room)!.doc.getText("content").toString()).toBe(read()[0]);
+        } finally {
+          clients.forEach((c) => c.destroy());
+        }
+      }),
+      { numRuns: 25 },
+    );
+  });
+});
+
+describe("convergence across instances (Redis bridge)", () => {
+  let a: TestEnv;
+  let b: TestEnv;
+  let tokens3: string[];
+  beforeAll(async () => {
+    const hub = new MemoryHub();
+    const access = new MemoryAccessStore();
+    const store = new MemoryDocStore();
+    const locks = new MemoryLocks();
+    a = await startTestEnv({ access, store, locks, bus: hub.bus(), instanceId: "a" });
+    b = await startTestEnv({ access, store, locks, bus: hub.bus(), instanceId: "b" });
+    tokens3 = [await a.token("a"), await a.token("b"), await a.token("c")];
+  });
+  afterAll(async () => {
+    await Promise.all([a.close(), b.close()]);
+  });
+
+  it("3 clients split over 2 instances end with identical text, as do both servers", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(opArb, { minLength: 1, maxLength: 40 }), async (ops: Op[]) => {
+        const room = a.room();
+        const clients = tokens3.map((t, i) => (i === 1 ? b : a).client(room, t));
+        try {
+          await Promise.all(clients.map(waitForSynced));
+          for (const op of ops) {
+            const text = clients[op.client]!.text;
+            const at = Math.floor(op.at * text.length);
+            if (op.del > 0 && at < text.length) text.delete(at, Math.min(op.del, text.length - at));
+            if (op.insert) text.insert(at, op.insert);
+          }
+          const read = () => [
+            ...clients.map((c) => c.text.toString()),
+            a.server.rooms.get(room)?.doc.getText("content").toString(),
+            b.server.rooms.get(room)?.doc.getText("content").toString(),
+          ];
+          await waitFor(() => new Set(read()).size === 1, { timeoutMs: 5000 });
         } finally {
           clients.forEach((c) => c.destroy());
         }

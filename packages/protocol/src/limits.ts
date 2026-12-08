@@ -33,6 +33,8 @@ export const CLOSE_CODES = {
   forbidden: 4003,
   rateLimited: 4008,
   tooLarge: 4009,
+  /** The room already has the maximum number of editors. */
+  roomFull: 4010,
   /** Malformed message or invalid room name. */
   badRequest: 4400,
 } as const;
