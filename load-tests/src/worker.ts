@@ -29,6 +29,8 @@ export type RoomResult = {
   text: string;
   /** Every character every client typed is in the final text. */
   noEditsLost: boolean;
+  /** Per client: typed, and how many of its letters the final text holds (on failure). */
+  mismatches: Array<{ letter: string; typed: number; inText: number; inOwnDoc: number }>;
 };
 
 export type FromWorker =
@@ -37,6 +39,7 @@ export type FromWorker =
       type: "result";
       histogram: Uint32Array;
       typed: number;
+      skipped: number;
       samples: number;
       reconnectMs: number[];
       stillDisconnected: number;
@@ -51,6 +54,7 @@ const sentAt = new Map<string, Pending>();
 const histogram = new Histogram();
 let measuring = false;
 let samples = 0;
+let skipped = 0;
 
 const rooms = input.rooms.map((spec) => {
   const clients = spec.users.map((user, j) => {
@@ -116,12 +120,17 @@ function startTyping(): void {
   typingTimer = setInterval(() => {
     const now = performance.now();
     for (const [i, client] of allClients.entries()) {
-      while (next[i]! <= now) {
-        next[i]! += interval;
-        const at = performance.now(); // before the insert, which sends synchronously
-        const id = client.type();
-        sentAt.set(`${id.client}:${id.clock}`, { at, remaining: receivers[i]! });
+      if (next[i]! > now) continue;
+      // A person doesn't type faster to make up for a slow machine: if this thread fell
+      // behind, skip the missed keystrokes rather than sending them in a burst.
+      next[i]! += interval;
+      if (next[i]! <= now) {
+        skipped += Math.ceil((now - next[i]!) / interval);
+        next[i] = now + interval;
       }
+      const at = performance.now(); // before the insert, which sends synchronously
+      const id = client.type();
+      sentAt.set(`${id.client}:${id.clock}`, { at, remaining: receivers[i]! });
     }
     // Forget keystrokes nobody received within 60 s (their receiver was away for good).
     if (sentAt.size > 500_000) {
@@ -145,13 +154,28 @@ async function stop(): Promise<void> {
   const results: RoomResult[] = rooms.map(({ spec, clients }) => {
     const text = clients[0]!.text.toString();
     const converged = clients.every((c) => c.text.toString() === text);
-    const noEditsLost = clients.every((c) => text.split(c.letter).length - 1 === c.typed);
-    return { docName: spec.docName, converged, text, noEditsLost };
+    const count = (t: string, letter: string) => t.split(letter).length - 1;
+    const mismatches = clients
+      .map((c) => ({
+        letter: c.letter,
+        typed: c.typed,
+        inText: count(text, c.letter),
+        inOwnDoc: count(c.text.toString(), c.letter),
+      }))
+      .filter((m) => m.inText !== m.typed);
+    return {
+      docName: spec.docName,
+      converged,
+      text,
+      noEditsLost: mismatches.length === 0,
+      mismatches,
+    };
   });
   const message: FromWorker = {
     type: "result",
     histogram: histogram.counts,
     typed: allClients.reduce((n, c) => n + c.typed, 0),
+    skipped,
     samples,
     reconnectMs: allClients.flatMap((c) => c.reconnectMs),
     stillDisconnected: allClients.filter((c) => c.disconnected).length,

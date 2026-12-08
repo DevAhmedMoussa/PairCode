@@ -51,10 +51,15 @@ export async function seed(
     });
     specs.push({ index: r, projectId, docName, users });
   }
+  await resetDocuments(db, specs);
+  return specs;
+}
+
+/** Empties the documents' history, so a scenario never starts from a previous one's text. */
+export async function resetDocuments(db: PrismaClient, specs: RoomSpec[]): Promise<void> {
   const names = specs.map((s) => s.docName);
   await db.docUpdate.deleteMany({ where: { docName: { in: names } } });
   await db.docSnapshot.deleteMany({ where: { docName: { in: names } } });
-  return specs;
 }
 
 /** What Postgres holds for a document: latest snapshot plus later log rows, as the server loads it. */

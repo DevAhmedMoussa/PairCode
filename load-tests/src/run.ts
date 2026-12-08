@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 import { createPrismaClient } from "@paircode/db";
 import { Histogram } from "./histogram.js";
-import { seed, storedText, type RoomSpec } from "./seed.js";
+import { resetDocuments, seed, storedText, type RoomSpec } from "./seed.js";
 import type { FromWorker, ToWorker, WorkerInput } from "./worker.js";
 
 /**
@@ -177,6 +177,9 @@ type ScenarioResult = {
   over100ms: number;
   serverFanoutP95Ms: number;
   keystrokesPerSecond: number;
+  /** Keystrokes the driver skipped because it fell behind (should be ~0 for a valid run). */
+  skippedKeystrokes: number;
+  driverCpuPercent: number;
   perInstance: Array<{
     id: string;
     cpuPercent: number;
@@ -204,6 +207,9 @@ async function scenario(opts: {
   console.log(
     `\n== ${opts.instances} instance(s), ${clients} clients in ${opts.specs.length} rooms${opts.chaos ? ", CHAOS" : ""}`,
   );
+  const resetDb = createPrismaClient(DATABASE_URL);
+  await resetDocuments(resetDb, opts.specs);
+  await resetDb.$disconnect();
   const instances = await startInstances(opts.instances, tag);
   const urls = instances.map((i) => i.url);
 
@@ -242,6 +248,7 @@ async function scenario(opts: {
   const before = await Promise.all(instances.map(scrape));
   const maxRss = instances.map(() => 0);
   const startedAt = performance.now();
+  const driverCpuStart = process.cpuUsage();
   send({ type: "measure", on: true });
 
   let killed: Instance | null = null;
@@ -260,6 +267,8 @@ async function scenario(opts: {
     await sleep(opts.durationS * 1000);
   }
   const elapsedS = (performance.now() - startedAt) / 1000;
+  const driverCpu = process.cpuUsage(driverCpuStart);
+  const driverCpuPercent = Math.round(((driverCpu.user + driverCpu.system) / 1e6 / elapsedS) * 100);
   const after = await Promise.all(instances.map(scrape));
   clearInterval(sampler);
 
@@ -274,6 +283,9 @@ async function scenario(opts: {
   const db = createPrismaClient(DATABASE_URL);
   let persisted = 0;
   const roomResults = results.flatMap((r) => r.rooms);
+  for (const room of roomResults.filter((r) => !r.noEditsLost).slice(0, 3)) {
+    console.log(`   edits missing in ${room.docName}:`, JSON.stringify(room.mismatches));
+  }
   for (const room of roomResults) {
     if ((await storedText(db, room.docName)) === room.text) persisted += 1;
   }
@@ -308,6 +320,8 @@ async function scenario(opts: {
     over100ms: histogram.fractionAbove(100),
     serverFanoutP95Ms: bucketQuantile(fanStart, fanEnd, 0.95),
     keystrokesPerSecond: Math.round(typed / (opts.warmupS + elapsedS)),
+    skippedKeystrokes: results.reduce((n, r) => n + r.skipped, 0),
+    driverCpuPercent,
     perInstance: instances.map((inst, i) => {
       const a = after[i];
       const b = before[i];
@@ -341,7 +355,7 @@ function print(r: ScenarioResult): void {
     `   e2e latency: p50 ${l.p50.toFixed(1)} ms, p95 ${l.p95.toFixed(1)} ms, p99 ${l.p99.toFixed(1)} ms, max ${l.max.toFixed(0)} ms (${l.samples} samples, ${(r.over100ms * 100).toFixed(2)}% over 100 ms)`,
   );
   console.log(
-    `   server fan-out p95 <= ${r.serverFanoutP95Ms} ms; ${r.keystrokesPerSecond} keystrokes/s`,
+    `   server fan-out p95 <= ${r.serverFanoutP95Ms} ms; ${r.keystrokesPerSecond} keystrokes/s (${r.skippedKeystrokes} skipped); driver CPU ${r.driverCpuPercent}%`,
   );
   for (const i of r.perInstance) {
     console.log(

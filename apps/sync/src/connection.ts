@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 import type { RawData, WebSocket } from "ws";
 import { CLOSE_CODES, parseRoom } from "@paircode/protocol";
 import type { Authorizer } from "./auth.js";
@@ -107,6 +108,23 @@ export function handleConnection(
       close(auth.code, auth.reason);
       return;
     }
+    // Write coalescing: the first frame sent to this socket in an event-loop pass corks the
+    // TCP socket and the frames that follow in the same pass join it; setImmediate (end of
+    // the pass) uncorks, so they leave in one syscall. Under load many updates for a room
+    // arrive in one pass, which is exactly when this saves work; when idle a frame waits
+    // for nothing (the pass ends immediately). Sending is a syscall per frame otherwise,
+    // and that was most of the server's CPU in the load test.
+    const tcp = (socket as unknown as { _socket?: Socket })._socket;
+    let corked = false;
+    const batchWrites = () => {
+      if (corked || !tcp) return;
+      corked = true;
+      tcp.cork();
+      setImmediate(() => {
+        corked = false;
+        tcp.uncork();
+      });
+    };
     const peer: Peer = {
       user: auth.user,
       role: auth.role,
@@ -117,6 +135,7 @@ export function handleConnection(
         // with a fresh handshake on reconnect. Document updates are never skipped.
         switch (backpressure(socket.bufferedAmount, ephemeral)) {
           case "send":
+            batchWrites();
             socket.send(message);
             break;
           case "drop":

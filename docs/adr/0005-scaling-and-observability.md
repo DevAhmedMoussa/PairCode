@@ -49,6 +49,13 @@ This is spec rule 5, and it means a missed message is repaired by the next recon
 | 10 editors per room         | Distinct editor users among this instance's peers; a second tab of the same user doesn't count; viewers don't count                                                            | 4010 (new code; client stops; toast)  |
 | Backpressure                | Above 1 MB queued, awareness and broadcasts to that socket are dropped, never document updates; above 8 MB the socket is terminated, and its reconnect handshake catches it up | n/a (terminate)                       |
 
+**Write coalescing per socket** ([connection.ts](../../apps/sync/src/connection.ts)). Profiling the load test showed most of the server's CPU in `writev`: one syscall per WebSocket frame, and every keystroke becomes one frame per other person in the room.
+
+- The first frame sent to a socket in an event-loop pass corks its TCP socket; `setImmediate` uncorks it at the end of the pass.
+- Under load, many updates for a room arrive in the same pass, so their frames leave in one syscall. When idle, nothing waits, because the pass ends at once.
+- Measured: 300 clients on 2 instances went from 100% CPU and p95 741 ms to 68% CPU and p95 13 ms.
+- It reaches into `ws`'s underlying socket (`_socket`), a private field; if a `ws` upgrade removes it, the code falls back to plain sends.
+
 **Graceful shutdown** ([server.ts](../../apps/sync/src/server.ts)): health turns 503, the instance stops accepting connections and flushes every document, then closes sockets with `4000`. The client reconnects at once, and the load balancer routes it to another instance. The instance then flushes and snapshots what arrived meanwhile, releases its locks (so the instances now hosting those rooms take over writing immediately) and unsubscribes. Windows has no SIGTERM, so the process also accepts a `"shutdown"` IPC message.
 
 **Metrics** ([metrics.ts](../../apps/sync/src/metrics.ts)): prom-client, one registry per instance (labelled `instance_id`), served on a **separate port** (`SYNC_METRICS_PORT`, default 9464) that nginx never proxies.
