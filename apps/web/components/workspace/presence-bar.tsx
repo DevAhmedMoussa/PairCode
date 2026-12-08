@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { baseName } from "@paircode/protocol";
 import type { WorkspaceController, WorkspaceState } from "@/lib/collab/workspace-controller";
 import { Avatar } from "./avatar";
@@ -12,8 +13,10 @@ export function PresenceBar(props: {
   controller: WorkspaceController;
   state: WorkspaceState;
   readOnly: boolean;
+  /** Extra controls at the end of the bar (side-panel buttons, export). */
+  children?: ReactNode;
 }) {
-  const { controller, state, readOnly } = props;
+  const { controller, state, readOnly, children } = props;
   const others = state.people.filter((p) => p.user.id !== state.selfUserId);
 
   return (
@@ -91,6 +94,7 @@ export function PresenceBar(props: {
           Bring everyone here
         </button>
       )}
+      {children}
     </div>
   );
 }

@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-08T19:12:10.084Z",
+  "machine": {
+    "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+    "threads": 12,
+    "memoryGb": 11,
+    "platform": "Linux 6.6.87.2-microsoft-standard-WSL2",
+    "node": "v24.23.0"
+  },
+  "args": {
+    "instances": "2",
+    "rooms": "40",
+    "chaos": true,
+    "warmup": "10",
+    "duration": "60",
+    "workers": "6",
+    "out": "/repo/load-tests/results/chaos-2-instances.json",
+    "per-room": "10",
+    "cps": "5"
+  },
+  "results": [
+    {
+      "instances": 2,
+      "clients": 400,
+      "rooms": 40,
+      "chaos": true,
+      "latencyMs": {
+        "p50": 3.5,
+        "p95": 22.700000000000003,
+        "p99": 363.6,
+        "max": 1781.6000000000001,
+        "samples": 1080353
+      },
+      "over100ms": 0.01344282840886266,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 2001,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 264,
+      "perInstance": [
+        {
+          "id": "load-2xcmxf2r1ok-1",
+          "cpuPercent": null,
+          "maxRssMb": 327,
+          "connections": 200,
+          "killed": true
+        },
+        {
+          "id": "load-2xcmxf2r1ok-2",
+          "cpuPercent": 98,
+          "maxRssMb": 360,
+          "connections": 200,
+          "killed": false
+        }
+      ],
+      "reconnect": {
+        "count": 200,
+        "p95Ms": 1565,
+        "maxMs": 1672,
+        "stillDisconnected": 0
+      },
+      "roomsConverged": 40,
+      "roomsNoEditsLost": 40,
+      "roomsPersisted": 40
+    }
+  ]
+}

@@ -28,13 +28,17 @@ test("two people co-edit: each sees the other's typing within 500 ms", async ({ 
 
   // Typing indicator shows on the other side while someone types.
   await omar.page.keyboard.type("x");
-  await expect(ana.page.getByTestId("person").filter({ hasText: "Omar" }).getByTestId("typing")).toBeVisible();
+  await expect(
+    ana.page.getByTestId("person").filter({ hasText: "Omar" }).getByTestId("typing"),
+  ).toBeVisible();
 
   expect(await editorText(ana.page)).toBe(await editorText(omar.page));
   await closeAll(ana, omar);
 });
 
-test("the file tree is shared: a new file appears for everyone and opens in tabs", async ({ browser }) => {
+test("the file tree is shared: a new file appears for everyone and opens in tabs", async ({
+  browser,
+}) => {
   const ana = await signIn(browser, "ana");
   const omar = await signIn(browser, "omar");
   const projectId = await sharedProject(ana, [{ person: omar, role: "EDITOR" }]);
@@ -82,7 +86,9 @@ test("follow mode: switches files and scrolls with the leader; a keypress stops 
   await caretAt(ana.page, 1);
   await ana.page.keyboard.press("Control+End");
   await expect.poll(() => activePath(omar.page)).toBe("long.ts");
-  await expect.poll(async () => (await visibleLines(omar.page)).last, { timeout: 5_000 }).toBeGreaterThan(140);
+  await expect
+    .poll(async () => (await visibleLines(omar.page)).last, { timeout: 5_000 })
+    .toBeGreaterThan(140);
 
   // Any keypress of Omar's stops following, with a Resume offer.
   await omar.page.evaluate(() => window.__paircode?.editor.focus());

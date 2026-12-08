@@ -1,4 +1,5 @@
 import type { AwarenessUser } from "./awareness.js";
+import { isValidId } from "./rooms.js";
 
 /**
  * Wire format (the standard y-websocket protocol, so stock Yjs clients work):
@@ -30,21 +31,43 @@ export const SyncStep = {
 } as const;
 export type SyncStep = (typeof SyncStep)[keyof typeof SyncStep];
 
+/**
+ * Room broadcasts: stateless events relayed to everyone else in the room.
+ *   summon   "Bring everyone here": ask everyone to follow the sender.
+ *   refresh  "something you show changed, re-fetch it": comments on a file, or the chat.
+ *            Carries no content, only a pointer; the data itself is read over REST, where
+ *            permissions are checked. A lost refresh only delays an update (clients also
+ *            re-fetch when they reconnect).
+ */
+export type ClientBroadcast =
+  | { kind: "summon" }
+  | { kind: "refresh"; topic: "comments"; fileId: string }
+  | { kind: "refresh"; topic: "chat" };
 
-/** "Bring everyone here": ask everyone in the project room to follow the sender. */
-export type ClientBroadcast = { kind: "summon" };
-export type ServerBroadcast = { kind: "summon"; from: AwarenessUser; at: number };
+export type ServerBroadcast = ClientBroadcast & { from: AwarenessUser; at: number };
 
 /** Validates a client's broadcast payload; anything else is a protocol error. */
 export function parseClientBroadcast(json: string): ClientBroadcast | null {
   if (json.length > 1024) return null;
   try {
-    const value: unknown = JSON.parse(json);
-    if (typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "summon") {
-      return { kind: "summon" };
-    }
+    return readBroadcast(JSON.parse(json));
   } catch {
-    // fall through
+    return null;
+  }
+}
+
+function readBroadcast(value: unknown): ClientBroadcast | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (v.kind === "summon") return { kind: "summon" };
+  if (v.kind === "refresh" && v.topic === "chat") return { kind: "refresh", topic: "chat" };
+  if (
+    v.kind === "refresh" &&
+    v.topic === "comments" &&
+    typeof v.fileId === "string" &&
+    isValidId(v.fileId)
+  ) {
+    return { kind: "refresh", topic: "comments", fileId: v.fileId };
   }
   return null;
 }
@@ -53,9 +76,10 @@ export function parseClientBroadcast(json: string): ClientBroadcast | null {
 export function parseServerBroadcast(json: string): ServerBroadcast | null {
   try {
     const v = JSON.parse(json) as Record<string, unknown>;
+    const message = readBroadcast(v);
     const from = v.from as Record<string, unknown> | undefined;
     if (
-      v.kind === "summon" &&
+      message &&
       typeof v.at === "number" &&
       from &&
       typeof from.id === "string" &&
@@ -63,7 +87,7 @@ export function parseServerBroadcast(json: string): ServerBroadcast | null {
       typeof from.color === "string"
     ) {
       return {
-        kind: "summon",
+        ...message,
         at: v.at,
         from: {
           id: from.id,

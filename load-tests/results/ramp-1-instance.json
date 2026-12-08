@@ -1,0 +1,210 @@
+{
+  "date": "2026-12-08T19:06:01.139Z",
+  "machine": {
+    "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+    "threads": 12,
+    "memoryGb": 11,
+    "platform": "Linux 6.6.87.2-microsoft-standard-WSL2",
+    "node": "v24.23.0"
+  },
+  "args": {
+    "instances": "1",
+    "ramp": "200,300,400,500,600,800",
+    "warmup": "5",
+    "duration": "30",
+    "workers": "6",
+    "out": "/repo/load-tests/results/ramp-1-instance.json",
+    "rooms": "100",
+    "per-room": "10",
+    "cps": "5",
+    "chaos": false
+  },
+  "results": [
+    {
+      "instances": 1,
+      "clients": 200,
+      "rooms": 20,
+      "chaos": false,
+      "latencyMs": {
+        "p50": 1.3,
+        "p95": 3.8000000000000003,
+        "p99": 11.8,
+        "max": 37.4,
+        "samples": 270036
+      },
+      "over100ms": 0,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 1001,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 100,
+      "perInstance": [
+        {
+          "id": "load-1xmxf2fgq0-1",
+          "cpuPercent": 62,
+          "maxRssMb": 277,
+          "connections": 200,
+          "killed": false
+        }
+      ],
+      "reconnect": null,
+      "roomsConverged": 20,
+      "roomsNoEditsLost": 20,
+      "roomsPersisted": 20
+    },
+    {
+      "instances": 1,
+      "clients": 300,
+      "rooms": 30,
+      "chaos": false,
+      "latencyMs": {
+        "p50": 1.7000000000000002,
+        "p95": 8.200000000000001,
+        "p99": 24.900000000000002,
+        "max": 75.8,
+        "samples": 405136
+      },
+      "over100ms": 0,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 1501,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 143,
+      "perInstance": [
+        {
+          "id": "load-1xmxf2gdpa-1",
+          "cpuPercent": 84,
+          "maxRssMb": 327,
+          "connections": 300,
+          "killed": false
+        }
+      ],
+      "reconnect": null,
+      "roomsConverged": 30,
+      "roomsNoEditsLost": 30,
+      "roomsPersisted": 30
+    },
+    {
+      "instances": 1,
+      "clients": 400,
+      "rooms": 40,
+      "chaos": false,
+      "latencyMs": {
+        "p50": 3,
+        "p95": 28.400000000000002,
+        "p99": 57.2,
+        "max": 113.60000000000001,
+        "samples": 540449
+      },
+      "over100ms": 0.0003700626701131837,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 2002,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 202,
+      "perInstance": [
+        {
+          "id": "load-1xmxf2half-1",
+          "cpuPercent": 100,
+          "maxRssMb": 345,
+          "connections": 400,
+          "killed": false
+        }
+      ],
+      "reconnect": null,
+      "roomsConverged": 40,
+      "roomsNoEditsLost": 40,
+      "roomsPersisted": 40
+    },
+    {
+      "instances": 1,
+      "clients": 500,
+      "rooms": 50,
+      "chaos": false,
+      "latencyMs": {
+        "p50": 5.800000000000001,
+        "p95": 50.900000000000006,
+        "p99": 101.9,
+        "max": 174.4,
+        "samples": 675207
+      },
+      "over100ms": 0.01033905157973777,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 2502,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 245,
+      "perInstance": [
+        {
+          "id": "load-1xmxf2i7ze-1",
+          "cpuPercent": 105,
+          "maxRssMb": 353,
+          "connections": 500,
+          "killed": false
+        }
+      ],
+      "reconnect": null,
+      "roomsConverged": 50,
+      "roomsNoEditsLost": 50,
+      "roomsPersisted": 50
+    },
+    {
+      "instances": 1,
+      "clients": 600,
+      "rooms": 60,
+      "chaos": false,
+      "latencyMs": {
+        "p50": 14.5,
+        "p95": 86.9,
+        "p99": 153.5,
+        "max": 312,
+        "samples": 810273
+      },
+      "over100ms": 0.0350252322365425,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 3003,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 288,
+      "perInstance": [
+        {
+          "id": "load-1xmxf2j5xh-1",
+          "cpuPercent": 107,
+          "maxRssMb": 384,
+          "connections": 600,
+          "killed": false
+        }
+      ],
+      "reconnect": null,
+      "roomsConverged": 60,
+      "roomsNoEditsLost": 60,
+      "roomsPersisted": 60
+    },
+    {
+      "instances": 1,
+      "clients": 800,
+      "rooms": 80,
+      "chaos": false,
+      "latencyMs": {
+        "p50": 78.30000000000001,
+        "p95": 213.70000000000002,
+        "p99": 318.20000000000005,
+        "max": 453.70000000000005,
+        "samples": 1085055
+      },
+      "over100ms": 0.3304256466262079,
+      "serverFanoutP95Ms": 0.25,
+      "keystrokesPerSecond": 4026,
+      "skippedKeystrokes": 0,
+      "driverCpuPercent": 368,
+      "perInstance": [
+        {
+          "id": "load-1xmxf2k439-1",
+          "cpuPercent": 109,
+          "maxRssMb": 419,
+          "connections": 800,
+          "killed": false
+        }
+      ],
+      "reconnect": null,
+      "roomsConverged": 80,
+      "roomsNoEditsLost": 80,
+      "roomsPersisted": 80
+    }
+  ]
+}

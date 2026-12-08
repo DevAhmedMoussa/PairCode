@@ -16,6 +16,7 @@ import {
   type Presence,
 } from "@paircode/editor";
 import { ProjectConnection, type Status } from "./project-connection";
+import { ReviewController } from "./review-controller";
 
 export type Toast = { id: number; text: string; action?: { label: string; run: () => void } };
 
@@ -54,6 +55,8 @@ function randomId(): string {
 export class WorkspaceController {
   readonly conn: ProjectConnection;
   readonly editor: MonacoEditor.IStandaloneCodeEditor;
+  /** Comments, version history and chat (Phase 5). */
+  readonly review: ReviewController;
   session: EditorSession | null = null;
   private state: WorkspaceState;
   private readonly subscribers = new Set<() => void>();
@@ -68,7 +71,7 @@ export class WorkspaceController {
   constructor(
     readonly projectId: string,
     private readonly readOnly: boolean,
-    private readonly monaco: MonacoApi,
+    readonly monaco: MonacoApi,
     container: HTMLElement,
   ) {
     this.tabsKey = `paircode:tabs:${projectId}`;
@@ -96,9 +99,24 @@ export class WorkspaceController {
       minimap: { enabled: false },
       fontSize: 14,
       padding: { top: 16 },
+      // Comment markers live in the glyph margin.
+      glyphMargin: true,
       // Comfort only: the sync server is what actually refuses a viewer's edits.
       readOnly: true,
     });
+
+    this.review = new ReviewController({
+      projectId,
+      readOnly,
+      session: () => this.session,
+      broadcast: (message) => this.conn.broadcast(message),
+      toast: (text) => this.showToast(text),
+      selfUserId: () => this.state.selfUserId,
+    });
+    // Ctrl/Cmd+Alt+M: comment on the current line (viewers may comment too).
+    this.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyM, () =>
+      this.review.startComment(),
+    );
 
     const onTree = () => this.syncTree();
     this.files.observe(onTree);
@@ -109,9 +127,10 @@ export class WorkspaceController {
     });
 
     this.cleanups.push(
-      this.conn.on("status", (status) =>
-        this.set({ status, offlineCopy: status !== "connected" && this.state.offlineCopy }),
-      ),
+      this.conn.on("status", (status) => {
+        this.set({ status, offlineCopy: status !== "connected" && this.state.offlineCopy });
+        if (status === "connected" && this.session) this.review.onReconnect();
+      }),
       this.conn.on("blocked", (blocked) => this.set({ blocked })),
       this.conn.on("broadcast", (message) => this.onBroadcast(message)),
       this.conn.on("fileRefused", (fileId, reason) => {
@@ -142,6 +161,8 @@ export class WorkspaceController {
       awareness: this.conn.awareness,
       user: identity.user,
       readOnly: this.readOnly,
+      onActiveTextChange: () => this.review.onTextChange(),
+      onCommentMarkerClick: (line) => this.review.focusLine(line),
     });
     this.session = session;
     this.cleanups.push(
@@ -157,6 +178,8 @@ export class WorkspaceController {
     session.show(this.state.activeId);
     this.set({ ready: true, selfUserId: identity.user.id });
     this.syncPresence();
+    this.review.onActiveFile(this.state.activeId);
+    this.review.onReconnect();
   }
 
   // ---------- store plumbing (for useSyncExternalStore) ----------
@@ -306,6 +329,7 @@ export class WorkspaceController {
     }
     this.set({ activeId: fileId });
     this.session?.show(fileId);
+    if (this.session) this.review.onActiveFile(fileId);
     this.saveTabs();
   }
 
@@ -318,6 +342,7 @@ export class WorkspaceController {
     this.set({ tabs, activeId });
     this.session?.detach(fileId);
     if (this.session && this.session.activeFileId !== activeId) this.session.show(activeId);
+    if (this.session) this.review.onActiveFile(activeId);
     this.conn.closeFile(fileId);
     this.saveTabs();
   }
@@ -387,7 +412,11 @@ export class WorkspaceController {
   }
 
   private onBroadcast(message: ServerBroadcast): void {
-    if (message.kind !== "summon" || message.from.id === this.state.selfUserId) return;
+    if (message.kind === "refresh") {
+      this.review.onBroadcast(message);
+      return;
+    }
+    if (message.from.id === this.state.selfUserId) return;
     if (this.summonTimer) clearTimeout(this.summonTimer);
     this.set({ summon: message });
     this.summonTimer = setTimeout(() => this.set({ summon: null }), SUMMON_TIMEOUT_MS);
@@ -423,6 +452,7 @@ export class WorkspaceController {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     if (this.summonTimer) clearTimeout(this.summonTimer);
     this.cleanups.forEach((c) => c());
+    this.review.destroy();
     this.session?.destroy();
     this.editor.dispose();
     this.conn.destroy();

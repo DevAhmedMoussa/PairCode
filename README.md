@@ -2,7 +2,7 @@
 
 A browser-based, real-time collaborative code editor: several developers edit the same files at once, with live cursors and follow mode, built on Yjs CRDTs. See [docs/SPEC.md](docs/SPEC.md).
 
-> Status: **Phase 4**. Sign in with GitHub, create a project, invite people as editors or viewers, and edit a shared file tree together: tabs, live cursors, a presence bar with typing indicators, follow mode, "Bring everyone here" and per-user undo. Any number of sync instances share rooms through Redis, with a single Postgres writer per document, limits, backpressure, graceful shutdown and Prometheus metrics. How the sync works: [docs/sync-protocol.md](docs/sync-protocol.md). Load and chaos test results: [docs/results.md](docs/results.md).
+> Status: **Phase 5**. Sign in with GitHub, create a project (or import a public GitHub repository), invite people as editors or viewers, and edit a shared file tree together: tabs, live cursors, a presence bar with typing indicators, follow mode, "Bring everyone here" and per-user undo. Each file has version history with a diff view, named versions and undoable restore; line comments that stay on their line; a project chat; and zip export. Any number of sync instances share rooms through Redis, with a single Postgres writer per document, limits, backpressure, graceful shutdown and Prometheus metrics. How the sync works: [docs/sync-protocol.md](docs/sync-protocol.md). Load and chaos test results: [docs/results.md](docs/results.md).
 
 ## Run locally
 
@@ -47,7 +47,7 @@ pnpm dev                           # web on :3000, sync on :4000
 | `pnpm dev`                                   | Run web and sync in watch mode                                                                                                                                                           |
 | `pnpm build`                                 | Build all packages and apps                                                                                                                                                              |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks run in CI                                                                                                                                                                         |
-| `pnpm e2e`                                   | Playwright: co-editing, follow mode, undo, offline merge (needs Postgres; starts or reuses web and sync dev servers)                                                                     |
+| `pnpm e2e`                                   | Playwright: co-editing, follow mode, undo, offline merge, comments, restore, chat (needs Postgres; starts or reuses web and sync dev servers)                                            |
 | `pnpm load`                                  | Load test at 1, 2 and 4 sync instances (needs Postgres and Redis); `pnpm load -- --instances 2 --chaos` kills one mid-test. Containerised: `docker compose --profile load run --rm load` |
 | `pnpm db:migrate`                            | Create a new migration from schema changes (dev)                                                                                                                                         |
 

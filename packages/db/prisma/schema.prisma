@@ -34,6 +34,8 @@ model User {
   members   ProjectMember[]
   projects  Project[]       @relation("ProjectOwner")
   comments  Comment[]
+  chat      ChatMessage[]
+  versions  DocSnapshot[]
 }
 
 model Project {
@@ -45,6 +47,8 @@ model Project {
   members   ProjectMember[]
   invites   Invite[]
   documents Document[]
+  comments  Comment[]
+  chat      ChatMessage[]
 
   @@index([ownerId])
 }
@@ -110,6 +114,9 @@ model DocSnapshot {
   stateVector  Bytes
   lastUpdateId BigInt // log entries up to here are included
   label        String? // named version, e.g. 'before refactor'
+  // Phase 5: who named this version (null for automatic snapshots).
+  createdById  String?
+  createdBy    User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
 
   @@index([docName, createdAt])
@@ -117,6 +124,9 @@ model DocSnapshot {
 
 model Comment {
   id        String    @id @default(cuid())
+  // Phase 5: the owning project, for one-lookup permission checks and cascading deletes.
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   fileId    String
   anchor    Bytes // Yjs RelativePosition, so the comment follows the code
   authorId  String
@@ -127,7 +137,22 @@ model Comment {
   replies   Comment[] @relation("CommentThread")
   resolved  Boolean   @default(false)
   createdAt DateTime  @default(now())
+  editedAt  DateTime?
 
-  @@index([fileId])
+  @@index([projectId, fileId])
   @@index([parentId])
+}
+
+/// Phase 5: the project's chat panel. Durable, so it lives here, not in a Yjs document.
+model ChatMessage {
+  id        BigInt   @id @default(autoincrement())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([projectId, id])
+  @@index([authorId, createdAt])
 }

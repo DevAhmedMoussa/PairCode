@@ -78,6 +78,8 @@ export class ForbiddenError extends CloseError {
 export const MAX_VIEWER_VIOLATIONS = 3;
 /** A peer may send one room broadcast ("Bring everyone here") this often; extras are dropped. */
 export const BROADCAST_INTERVAL_MS = 2_000;
+/** "Refresh" nudges (comments, chat) a peer may send per second; extras are dropped. */
+export const REFRESH_PER_SECOND = 5;
 
 /** Checks an editor's update before it is applied; returns why it is refused, or null. */
 export type UpdateValidator = (doc: Y.Doc, update: Uint8Array) => string | null;
@@ -103,6 +105,7 @@ type PeerState = {
   clientIds: Set<number>;
   violations: number;
   lastBroadcastAt: number;
+  refreshes: TokenBucket;
   updates: TokenBucket;
 };
 
@@ -220,6 +223,7 @@ export class Room {
       clientIds: new Set(),
       violations: 0,
       lastBroadcastAt: 0,
+      refreshes: new TokenBucket(REFRESH_PER_SECOND),
       updates: new TokenBucket(this.limits.maxUpdatesPerSecond),
     });
 
@@ -326,17 +330,22 @@ export class Room {
   }
 
   /**
-   * Stateless room messages ("Bring everyone here"). The sender's identity is stamped here
-   * from the verified token, so nobody can summon the room in someone else's name. Too
-   * frequent ones are dropped silently rather than disconnecting (they're harmless).
+   * Stateless room messages: "Bring everyone here" and refresh nudges (comments, chat). The
+   * sender's identity is stamped here from the verified token, so nobody can summon the room
+   * in someone else's name. Too frequent ones (summon: 1 per 2 s; refresh: 5 per second) are
+   * dropped silently rather than disconnecting: they're harmless.
    */
   private handleBroadcast(peer: Peer, state: PeerState, json: string): void {
     const message = parseClientBroadcast(json);
     if (!message) throw new ProtocolError("unknown broadcast");
     const now = Date.now();
-    if (now - state.lastBroadcastAt < BROADCAST_INTERVAL_MS) return;
-    state.lastBroadcastAt = now;
-    const relayed: ServerBroadcast = { kind: message.kind, from: peer.user, at: now };
+    if (message.kind === "summon") {
+      if (now - state.lastBroadcastAt < BROADCAST_INTERVAL_MS) return;
+      state.lastBroadcastAt = now;
+    } else if (!state.refreshes.take()) {
+      return;
+    }
+    const relayed: ServerBroadcast = { ...message, from: peer.user, at: now };
     const bytes = encodeBroadcast(relayed);
     for (const other of this.peers.keys()) {
       if (other !== peer) other.send(bytes, true);

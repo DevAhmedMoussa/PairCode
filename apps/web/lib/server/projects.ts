@@ -27,11 +27,11 @@ export class HttpError extends Error {
   }
 }
 
-const notFound = () => new HttpError(404, "Not found");
-const forbidden = () => new HttpError(403, "Forbidden");
+export const notFound = () => new HttpError(404, "Not found");
+export const forbidden = () => new HttpError(403, "Forbidden");
 
 /** File ids: 96 random bits, URL- and room-name-safe. */
-function newFileId(): string {
+export function newFileId(): string {
   return randomBytes(12).toString("base64url");
 }
 
@@ -63,7 +63,7 @@ function welcomeUpdate(projectName: string): Uint8Array {
 }
 
 /** A project-document update that adds one file-tree entry. */
-function treeEntryUpdate(fileId: string, entry: FileEntry): Uint8Array {
+export function treeEntryUpdate(fileId: string, entry: FileEntry): Uint8Array {
   const doc = new Y.Doc();
   doc.getMap(FILES_MAP).set(fileId, entry);
   return Y.encodeStateAsUpdate(doc);

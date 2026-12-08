@@ -185,3 +185,28 @@ The stock y-websocket client ignores unknown message types, and ours registers a
 - **"Why a flat map for the tree instead of nested Y.Maps?"** A move is one `set` of a new path, so concurrent moves, renames and edits never conflict structurally (no cycles, no orphaned subtrees). The cost is that two people creating the same path both win; the UI marks the duplicate.
 - **"How does follow mode know where to scroll?"** Each client publishes its visible line range in awareness (throttled to 50 ms). The follower opens the same file and centres that range.
 - **"Can undo remove a teammate's text?"** No. The UndoManager only tracks our binding's origin, and the Playwright test checks it with real keystrokes.
+
+## Phase 5 additions: refresh nudges, restore and comment anchors
+
+### Broadcast kind "refresh" ([packages/protocol/src/messages.ts](../packages/protocol/src/messages.ts))
+
+Comments and chat live in Postgres behind REST routes, not in Yjs. To make them feel live, a client that changed something sends a room broadcast (message type 4) with no content:
+
+- `{kind: "refresh", topic: "comments", fileId}` (the file id must be a valid id), or
+- `{kind: "refresh", topic: "chat"}`.
+
+The server parses it strictly, stamps `from` and `at` as for summon, and relays it to local peers and, through the `aw:` Redis channel, to other instances. Limits are per kind: summon once per 2 s, refresh up to 5 per second per connection (a token bucket; extra nudges are dropped silently, not punished). Receivers re-fetch the comments of that file, or the chat messages after the last one they have. Clients also re-fetch on reconnect, so a lost nudge only delays an update.
+
+### Restore is an ordinary edit ([packages/editor/src/restore.ts](../packages/editor/src/restore.ts))
+
+Restoring an old version doesn't replace the document. The client diffs the live text against the old text (`fast-diff`) and applies the deletes and inserts in one transaction whose origin is the tab's Monaco binding. For the sync protocol it is just another update. For the per-user undo manager it is the user's own edit, so one Ctrl+Z reverts it, for everyone.
+
+### Comment anchors ([packages/editor/src/anchors.ts](../packages/editor/src/anchors.ts))
+
+A comment stores `Y.encodeRelativePosition` of its line's first character, the same mechanism live cursors use. The server stores the bytes and never interprets them; each client resolves them against its replica to get the current line.
+
+### Questions you'll likely get (Phase 5)
+
+- **"Why not keep comments in the Yjs document?"** They are durable, need per-user permissions (edit your own, owners delete any), and would make the document grow without bound. Postgres plus a content-free nudge keeps the document small and the rules on the server.
+- **"Can a restore lose a teammate's concurrent typing?"** No. The restore is a set of deletes and inserts on specific items; text inserted concurrently by someone else is a different item and merges in.
+- **"What happens to a comment if its line is deleted?"** The anchor resolves to the nearest surviving position, so the comment moves to the neighbouring line.

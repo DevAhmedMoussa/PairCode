@@ -42,9 +42,11 @@ test("20 seconds of offline typing merges correctly on reconnect", async ({ brow
   await omar.context.setOffline(false);
   await expect(omar.page.getByTestId("status")).toHaveText("connected", { timeout: 30_000 });
 
-  await expect.poll(async () => (await editorText(ana.page)) === (await editorText(omar.page)), {
-    timeout: 15_000,
-  }).toBe(true);
+  await expect
+    .poll(async () => (await editorText(ana.page)) === (await editorText(omar.page)), {
+      timeout: 15_000,
+    })
+    .toBe(true);
   const final = await editorText(ana.page);
   expect(final).toContain(anaWords.join(""));
   expect(final).toContain(omarWords.join(""));

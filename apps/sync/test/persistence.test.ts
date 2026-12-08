@@ -109,6 +109,31 @@ describe("compaction", () => {
     expect(reloaded.getText("content").toString()).toBe(text.toString());
   });
 
+  it("loads from the snapshot covering the most rows, even if a newer one covers fewer", async () => {
+    // A named version (written by the web app) can be inserted after a compaction although
+    // it was built from an older read of the log. Loading must not use it as the base.
+    const { store, text, persistence } = await setup(new MemoryDocStore(), {
+      compactAfterRows: 1_000,
+    });
+    text.insert(0, "first ");
+    await persistence.flush();
+    const stale = (await loadDoc(store, "file:x")).doc; // the web app's read: rows <= X
+    const staleUpTo = persistence.lastId;
+    text.insert(text.length, "second");
+    await persistence.close(); // compaction: snapshot up to Y, rows <= Y deleted
+    await store.compact(
+      "file:x",
+      {
+        state: Y.encodeStateAsUpdate(stale),
+        stateVector: Y.encodeStateVector(stale),
+        upToId: staleUpTo,
+        label: "named",
+      },
+      60_000,
+    );
+    expect(await reload(store)).toBe("first second");
+  });
+
   it("keeps labelled snapshots and the newest one; drops old unlabelled ones", async () => {
     const store = new MemoryDocStore();
     const state = Y.encodeStateAsUpdate(new Y.Doc());

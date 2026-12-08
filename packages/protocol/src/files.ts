@@ -29,7 +29,7 @@ export function pathError(path: string): string | null {
   if (typeof path !== "string" || path.length === 0) return "Name can't be empty";
   if (path.length > LIMITS.maxPathLength) return `Path is longer than ${LIMITS.maxPathLength}`;
   if (path.startsWith("/")) return "Path must be relative";
-  if (BAD_CHARS.test(path)) return 'Names can\'t contain \\ : * ? " < > | or control characters';
+  if (BAD_CHARS.test(path)) return "Names can't contain \\ : * ? \" < > | or control characters";
   for (const segment of path.split("/")) {
     if (segment === "") return "Path has an empty segment";
     if (segment === "." || segment === "..") return "Path can't contain . or ..";

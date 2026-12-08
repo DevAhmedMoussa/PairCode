@@ -99,3 +99,20 @@ export async function caretAt(page: Page, lineNumber: number, column = 1): Promi
 export async function closeAll(...people: Person[]): Promise<void> {
   await Promise.all(people.map((p) => p.context.close()));
 }
+
+/** Lines (1-based) of the comment markers in the editor's glyph margin. */
+export function commentGlyphLines(page: Page): Promise<number[]> {
+  return page.evaluate(() => {
+    type Decorated = {
+      getAllDecorations(): Array<{
+        range: { startLineNumber: number };
+        options: { glyphMarginClassName?: string | null };
+      }>;
+    };
+    const model = window.__paircode?.editor.getModel() as unknown as Decorated | null;
+    return (model?.getAllDecorations() ?? [])
+      .filter((d) => d.options.glyphMarginClassName?.includes("pc-comment-glyph"))
+      .map((d) => d.range.startLineNumber)
+      .sort((a, b) => a - b);
+  });
+}

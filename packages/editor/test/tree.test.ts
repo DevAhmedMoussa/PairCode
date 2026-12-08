@@ -48,7 +48,13 @@ describe("buildTree", () => {
   });
 
   it("ignores malformed map values", () => {
-    expect(readEntries([["1", f("ok.ts")], ["2", { path: "../x" }], ["3", 42]])).toHaveLength(1);
+    expect(
+      readEntries([
+        ["1", f("ok.ts")],
+        ["2", { path: "../x" }],
+        ["3", 42],
+      ]),
+    ).toHaveLength(1);
   });
 });
 

@@ -4,11 +4,16 @@ import { MonacoBinding } from "y-monaco";
 import * as Y from "yjs";
 import type { Awareness as AwarenessProtocol } from "y-protocols/awareness";
 import { TIMINGS, baseName, type Awareness, type AwarenessUser } from "@paircode/protocol";
+import { anchorLine, resolveAnchorLine } from "./anchors.js";
 import { collectRemoteCursors, cursorCss, toWireCursor, type RemoteCursor } from "./cursors.js";
+import { restoreText } from "./restore.js";
 import { throttle } from "./throttle.js";
 
 /** The parts of the Monaco API we use, passed in so this package never imports Monaco at runtime. */
-export type MonacoApi = Pick<typeof MonacoNs, "editor" | "Uri" | "languages" | "KeyMod" | "KeyCode">;
+export type MonacoApi = Pick<
+  typeof MonacoNs,
+  "editor" | "Uri" | "languages" | "KeyMod" | "KeyCode"
+>;
 
 export type OpenFile = { fileId: string; path: string; doc: Y.Doc; text: Y.Text };
 
@@ -21,7 +26,14 @@ export type EditorSessionOptions = {
   readOnly: boolean;
   /** Called with the remote cursors in the active file (for presence UI). */
   onRemoteCursors?: (cursors: RemoteCursor[]) => void;
+  /** Called after any change (local or remote) to the active file's text. */
+  onActiveTextChange?: () => void;
+  /** Called when the user clicks a comment marker in the glyph margin (1-based line). */
+  onCommentMarkerClick?: (line: number) => void;
 };
+
+/** A comment thread to mark in the glyph margin, anchored to a line of the active file. */
+export type CommentMarker = { id: string; anchor: Uint8Array; resolved: boolean };
 
 /** monaco.editor.EndOfLineSequence.LF (a const enum value). */
 const LF = 0;
@@ -38,6 +50,12 @@ const BASE_CSS = `
 }
 .pc-caret-followed::after { animation: pc-pulse 1.2s ease-in-out infinite; }
 @keyframes pc-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .75; } }
+.pc-comment-glyph { cursor: pointer; }
+.pc-comment-glyph::before {
+  content: ""; display: block; width: 10px; height: 10px; margin: 4px 0 0 4px;
+  border-radius: 50% 50% 50% 0; background: #f59e0b;
+}
+.pc-comment-glyph-resolved::before { background: #9ca3af; }
 `;
 
 type FileState = {
@@ -68,6 +86,8 @@ export class EditorSession {
   private readonly cleanups: Array<() => void> = [];
   private readonly style: HTMLStyleElement;
   private readonly decorations: MonacoEditor.IEditorDecorationsCollection;
+  private readonly commentDecorations: MonacoEditor.IEditorDecorationsCollection;
+  private commentMarkers: CommentMarker[] = [];
   private typingUntil = 0;
 
   constructor(private readonly opts: EditorSessionOptions) {
@@ -87,6 +107,7 @@ export class EditorSession {
     this.style.textContent = BASE_CSS;
     document.head.appendChild(this.style);
     this.decorations = editor.createDecorationsCollection();
+    this.commentDecorations = editor.createDecorationsCollection();
 
     const publishCursor = throttle(() => {
       const active = this.active;
@@ -136,6 +157,14 @@ export class EditorSession {
       dom.addEventListener(type, notify, { capture: true, passive: true });
       this.cleanups.push(() => dom.removeEventListener(type, notify, { capture: true }));
     }
+
+    // Clicking a comment marker in the glyph margin opens that thread.
+    const glyphClicks = editor.onMouseDown((event) => {
+      const line = event.target.position?.lineNumber;
+      if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !line) return;
+      if (this.commentLines().has(line)) opts.onCommentMarkerClick?.(line);
+    });
+    this.cleanups.push(() => glyphClicks.dispose());
 
     const render = () => this.renderCursors();
     awareness.on("change", render);
@@ -203,8 +232,11 @@ export class EditorSession {
           editor.revealPositionInCenterIfOutsideViewport(pos);
         }
       }
-      // Remote cursors are relative positions: their offsets move with every edit.
+      // Remote cursors and comment anchors are relative positions: their lines move with
+      // every edit.
       this.renderCursors();
+      this.renderComments();
+      this.opts.onActiveTextChange?.();
     };
     // Registered after y-monaco's observer, so the model is already updated when this runs.
     file.text.observe(state.observer);
@@ -226,6 +258,8 @@ export class EditorSession {
     this.publishCursor();
     this.publishViewport();
     this.renderCursors();
+    this.commentMarkers = [];
+    this.renderComments();
   }
 
   /** Disposes a file's model and binding (its tab was closed or the file deleted). */
@@ -255,6 +289,54 @@ export class EditorSession {
     if (!this.opts.readOnly) this.active?.undo.redo();
   }
 
+  /** The active file's current text, or null when no file is shown. */
+  activeText(): string | null {
+    return this.active?.file.text.toString() ?? null;
+  }
+
+  /**
+   * Restores the active file to `target` (an older version) by applying only the
+   * difference, as our own edit: it syncs to everyone and one Ctrl+Z undoes it.
+   */
+  restoreActive(target: string): { deleted: number; inserted: number } | null {
+    const active = this.active;
+    if (!active || this.opts.readOnly) return null;
+    // Its own undo step: don't merge with typing just before or after (captureTimeout).
+    active.undo.stopCapturing();
+    const result = restoreText(active.file.text, target, active.binding);
+    active.undo.stopCapturing();
+    return result;
+  }
+
+  /** The line the caret is on in the active file (1-based), or null. */
+  caretLine(): number | null {
+    if (!this.active) return null;
+    return this.opts.editor.getPosition()?.lineNumber ?? null;
+  }
+
+  /** An anchor for `line` of the active file, to store with a new comment. */
+  anchorForLine(line: number): Uint8Array | null {
+    return this.active ? anchorLine(this.active.file.text, line) : null;
+  }
+
+  /** Current line of a stored comment anchor in the active file (null if it isn't there). */
+  lineOfAnchor(anchor: Uint8Array): number | null {
+    return this.active ? resolveAnchorLine(this.active.file.text, anchor) : null;
+  }
+
+  /** Marks these comment threads in the glyph margin of the active file. */
+  setCommentMarkers(markers: CommentMarker[]): void {
+    this.commentMarkers = markers;
+    this.renderComments();
+  }
+
+  /** Scrolls a line into view and puts the caret on it. */
+  revealLine(line: number): void {
+    const { editor, monaco } = this.opts;
+    editor.setPosition({ lineNumber: line, column: 1 });
+    editor.revealLineInCenterIfOutsideViewport(line, monaco.editor.ScrollType.Smooth);
+  }
+
   /** Follow mode: scroll so the followed person's viewport is centred (smoothly). */
   revealViewport(viewport: { firstLine: number; lastLine: number }): void {
     const center = Math.round((viewport.firstLine + viewport.lastLine) / 2);
@@ -276,6 +358,7 @@ export class EditorSession {
     for (const fileId of [...this.files.keys()]) this.detach(fileId);
     this.cleanups.forEach((c) => c());
     this.decorations.clear();
+    this.commentDecorations.clear();
     this.style.remove();
     this.opts.awareness.setLocalState(null);
   }
@@ -295,6 +378,36 @@ export class EditorSession {
       if (lang.extensions?.includes(ext) || lang.filenames?.includes(name)) return lang.id;
     }
     return "plaintext";
+  }
+
+  /** Lines (1-based) that carry an open comment marker, with their resolved state. */
+  private commentLines(): Map<number, boolean> {
+    const lines = new Map<number, boolean>();
+    for (const marker of this.commentMarkers) {
+      const line = this.lineOfAnchor(marker.anchor);
+      if (line === null) continue;
+      // One open thread on a line wins over resolved ones.
+      lines.set(line, (lines.get(line) ?? true) && marker.resolved);
+    }
+    return lines;
+  }
+
+  private renderComments(): void {
+    if (!this.active) {
+      this.commentDecorations.clear();
+      return;
+    }
+    this.commentDecorations.set(
+      [...this.commentLines()].map(([line, resolved]) => ({
+        range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
+        options: {
+          glyphMarginClassName: resolved
+            ? "pc-comment-glyph pc-comment-glyph-resolved"
+            : "pc-comment-glyph",
+          glyphMarginHoverMessage: { value: resolved ? "Resolved comment" : "Comment" },
+        },
+      })),
+    );
   }
 
   private renderCursors(): void {

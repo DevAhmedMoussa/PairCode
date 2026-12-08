@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppHeader } from "@/components/app-header";
 import { CreateProjectForm } from "@/components/create-project-form";
+import { ImportProjectForm } from "@/components/import-project-form";
 import { db } from "@/lib/server/db";
 import { listProjects } from "@/lib/server/projects";
 
@@ -19,6 +20,7 @@ export default async function DashboardPage() {
       <main className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
         <h1 className="text-2xl font-semibold">Your projects</h1>
         <CreateProjectForm />
+        <ImportProjectForm />
         {projects.length === 0 ? (
           <p className="text-muted-foreground">
             No projects yet. Create one, or open an invite link.

@@ -38,7 +38,10 @@ export function readEntries(map: Iterable<[string, unknown]>): Array<[string, Fi
 
 function compareNodes(a: TreeNode, b: TreeNode): number {
   if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-  return a.name.localeCompare(b.name, undefined, { numeric: true }) || (a.id ?? "").localeCompare(b.id ?? "");
+  return (
+    a.name.localeCompare(b.name, undefined, { numeric: true }) ||
+    (a.id ?? "").localeCompare(b.id ?? "")
+  );
 }
 
 /**
@@ -47,7 +50,14 @@ function compareNodes(a: TreeNode, b: TreeNode): number {
  * under an implied folder, so nothing ever becomes invisible.
  */
 export function buildTree(entries: Entries): TreeNode[] {
-  const root: TreeNode = { id: null, name: "", path: "", isDir: true, children: [], duplicate: false };
+  const root: TreeNode = {
+    id: null,
+    name: "",
+    path: "",
+    isDir: true,
+    children: [],
+    duplicate: false,
+  };
   const dirs = new Map<string, TreeNode>([["", root]]);
   const pathCount = new Map<string, number>();
   for (const [, e] of entries) pathCount.set(e.path, (pathCount.get(e.path) ?? 0) + 1);

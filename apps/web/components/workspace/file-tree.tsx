@@ -39,7 +39,13 @@ export function FileTree(props: {
 
   const startCreate = (dir: string, isDir: boolean) => {
     if (dir) setCollapsed((c) => new Set([...c].filter((p) => p !== dir)));
-    setEditing({ kind: "create", dir, isDir, value: controller.suggestName(dir, isDir), error: null });
+    setEditing({
+      kind: "create",
+      dir,
+      isDir,
+      value: controller.suggestName(dir, isDir),
+      error: null,
+    });
   };
 
   const commit = async () => {
@@ -52,7 +58,11 @@ export function FileTree(props: {
     } else {
       const current = controller.pathOf(editing.id);
       const entry = state.entries.find(([id]) => id === editing.id)?.[1];
-      const path = entry ? (parentPath(entry.path) ? `${parentPath(entry.path)}/${value}` : value) : value;
+      const path = entry
+        ? parentPath(entry.path)
+          ? `${parentPath(entry.path)}/${value}`
+          : value
+        : value;
       const error = current === path ? null : controller.move(editing.id, path);
       if (error) setEditing({ ...editing, error });
       else setEditing(null);
@@ -155,7 +165,9 @@ export function FileTree(props: {
             }
           }}
         >
-          <span className="w-3 shrink-0 text-neutral-500">{node.isDir ? (isOpen ? "▾" : "▸") : ""}</span>
+          <span className="w-3 shrink-0 text-neutral-500">
+            {node.isDir ? (isOpen ? "▾" : "▸") : ""}
+          </span>
           <span className={`truncate ${node.isDir ? "" : "font-mono"}`}>{node.name}</span>
           {node.duplicate && (
             <span className="text-[10px] text-amber-400" title="Two entries have this path">
@@ -167,14 +179,18 @@ export function FileTree(props: {
         {!readOnly && node.id && (
           <span className="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
             {node.isDir && (
-              <IconButton label={`New file in ${node.name}`} onClick={() => startCreate(node.path, false)}>
+              <IconButton
+                label={`New file in ${node.name}`}
+                onClick={() => startCreate(node.path, false)}
+              >
                 +
               </IconButton>
             )}
             <IconButton
               label={`Rename ${node.name}`}
               onClick={() =>
-                node.id && setEditing({ kind: "rename", id: node.id, value: node.name, error: null })
+                node.id &&
+                setEditing({ kind: "rename", id: node.id, value: node.name, error: null })
               }
             >
               ✎
@@ -182,7 +198,9 @@ export function FileTree(props: {
             <IconButton
               label={`Delete ${node.name}`}
               onClick={() => {
-                const what = node.isDir ? `the folder "${node.path}" and everything in it` : `"${node.path}"`;
+                const what = node.isDir
+                  ? `the folder "${node.path}" and everything in it`
+                  : `"${node.path}"`;
                 if (node.id && window.confirm(`Delete ${what}?`)) controller.remove(node.id);
               }}
             >
@@ -203,7 +221,9 @@ export function FileTree(props: {
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm">
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-neutral-800 px-3">
-        <span className="text-xs font-semibold tracking-wide text-neutral-400 uppercase">Files</span>
+        <span className="text-xs font-semibold tracking-wide text-neutral-400 uppercase">
+          Files
+        </span>
         {!readOnly && (
           <span className="flex gap-1">
             <IconButton label="New file" onClick={() => startCreate("", false)}>

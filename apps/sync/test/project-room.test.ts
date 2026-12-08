@@ -11,7 +11,7 @@ import {
   parseServerBroadcast,
   type FileEntry,
 } from "@paircode/protocol";
-import { BROADCAST_INTERVAL_MS } from "../src/rooms.js";
+import { BROADCAST_INTERVAL_MS, REFRESH_PER_SECOND } from "../src/rooms.js";
 import { projectUpdateError } from "../src/project-guard.js";
 import { rawSocket, startTestEnv, type TestEnv, waitFor, waitForSynced } from "./helpers.js";
 
@@ -140,5 +140,38 @@ describe("project rooms over the wire", () => {
     sender.ws.send(broadcastMessage('{"kind":"nope"}'));
     expect(await sender.closed).toBe(CLOSE_CODES.badRequest);
     listener.ws.close();
+  });
+
+  it("relays comment/chat refresh notices, rate limited per connection", async () => {
+    env = await startTestEnv();
+    const room = env.room("project");
+    const listener = rawSocket(env.server.port, `${room}?token=${await env.token("omar")}`);
+    const received: string[] = [];
+    listener.ws.on("message", (data: Buffer) => {
+      const dec = decoding.createDecoder(new Uint8Array(data));
+      if (decoding.readVarUint(dec) === MessageType.broadcast) {
+        received.push(decoding.readVarString(dec));
+      }
+    });
+    const sender = rawSocket(env.server.port, `${room}?token=${await env.token("ana")}`);
+    await Promise.all([
+      new Promise((r) => listener.ws.once("open", r)),
+      new Promise((r) => sender.ws.once("open", r)),
+    ]);
+    await new Promise((r) => setTimeout(r, 50)); // both joined
+
+    for (let i = 0; i < 20; i++) {
+      sender.ws.send(broadcastMessage('{"kind":"refresh","topic":"comments","fileId":"f1"}'));
+    }
+    await waitFor(() => received.length >= REFRESH_PER_SECOND);
+    await new Promise((r) => setTimeout(r, 100));
+    // A burst gets through up to the bucket size (plus at most one refill), not all 20.
+    expect(received.length).toBeGreaterThanOrEqual(REFRESH_PER_SECOND);
+    expect(received.length).toBeLessThanOrEqual(REFRESH_PER_SECOND + 1);
+    const msg = parseServerBroadcast(received[0]!);
+    expect(msg).toMatchObject({ kind: "refresh", topic: "comments", fileId: "f1" });
+    expect(msg?.from.id).toBe("ana");
+    listener.ws.close();
+    sender.ws.close();
   });
 });

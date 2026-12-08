@@ -28,7 +28,10 @@ export class PrismaDocStore implements DocStore {
   async load(docName: string): Promise<StoredDoc> {
     const snapshot = await this.db.docSnapshot.findFirst({
       where: { docName },
-      orderBy: { id: "desc" },
+      // The snapshot that covers the most log rows, not the newest row: a named version
+      // written by the web app can be newer yet cover fewer rows (it read the log before a
+      // compaction deleted rows it didn't include). Picking it would skip those rows.
+      orderBy: [{ lastUpdateId: "desc" }, { id: "desc" }],
       select: { state: true, lastUpdateId: true, createdAt: true },
     });
     const updates = await this.db.docUpdate.findMany({

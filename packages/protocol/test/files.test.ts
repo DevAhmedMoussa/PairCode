@@ -71,6 +71,22 @@ describe("broadcast messages", () => {
     expect(parseClientBroadcast("not json")).toBeNull();
     expect(parseClientBroadcast(`{"kind":"summon","pad":"${"x".repeat(2000)}"}`)).toBeNull();
   });
+  it("accepts refresh notices for comments (with a valid file id) and chat", () => {
+    expect(parseClientBroadcast('{"kind":"refresh","topic":"chat"}')).toEqual({
+      kind: "refresh",
+      topic: "chat",
+    });
+    expect(parseClientBroadcast('{"kind":"refresh","topic":"comments","fileId":"f_1"}')).toEqual({
+      kind: "refresh",
+      topic: "comments",
+      fileId: "f_1",
+    });
+    expect(parseClientBroadcast('{"kind":"refresh","topic":"comments"}')).toBeNull();
+    expect(
+      parseClientBroadcast('{"kind":"refresh","topic":"comments","fileId":"../x"}'),
+    ).toBeNull();
+    expect(parseClientBroadcast('{"kind":"refresh","topic":"secrets"}')).toBeNull();
+  });
   it("validates what the server relays", () => {
     const msg = { kind: "summon", at: 1, from: { id: "u", name: "Ana", color: "#fff" } };
     expect(parseServerBroadcast(JSON.stringify(msg))?.from.avatarUrl).toBe("");

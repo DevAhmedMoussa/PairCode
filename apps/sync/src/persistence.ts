@@ -295,7 +295,12 @@ export class MemoryDocStore implements DocStore {
   async load(docName: string): Promise<StoredDoc> {
     if (this.loadDelayMs) await new Promise((r) => setTimeout(r, this.loadDelayMs));
     const snaps = this.snapshots.get(docName) ?? [];
-    const snapshot = snaps.at(-1) ?? null;
+    // Same rule as the Prisma store: the snapshot covering the most rows (latest on ties).
+    const snapshot =
+      snaps.reduce<(typeof snaps)[number] | null>(
+        (best, s) => (best && best.lastUpdateId > s.lastUpdateId ? best : s),
+        null,
+      ) ?? null;
     const after = snapshot?.lastUpdateId ?? 0n;
     return {
       snapshot,
