@@ -36,6 +36,7 @@ Upgrading is a `plan:` change per service. Redis isn't deployed: with one sync i
 
 ## Consequences
 
-- First deploy: the owner creates a GitHub OAuth app and enters four values when creating the Blueprint: the GitHub id and secret, `SYNC_PUBLIC_URL` and `SYNC_ALLOWED_ORIGINS`.
+- First deploy: the owner creates a GitHub OAuth app and enters five values: the GitHub id and secret, `AUTH_URL`, `SYNC_PUBLIC_URL` and `SYNC_ALLOWED_ORIGINS`.
+- `AUTH_URL` is required. The Next.js standalone server only knows its bind address (`0.0.0.0:10000`), and Render doesn't send `X-Forwarded-Host`, so without it Auth.js built GitHub callback URLs pointing at `https://0.0.0.0:10000` (found on the first deploy).
 - On the free plan, the first visitor after a quiet period waits about a minute, and the database must be upgraded (or recreated) within 30 days.
 - No Kubernetes or autoscaling; the multi-instance behaviour is shown by the local Compose setup and the load tests (docs/results.md).

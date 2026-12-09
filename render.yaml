@@ -74,6 +74,11 @@ services:
         generateValue: true
       - key: AUTH_TRUST_HOST
         value: "true"
+      # The site's public URL, e.g. https://paircode-web.onrender.com. Required: behind
+      # Render's proxy Auth.js would otherwise build sign-in and callback links from the
+      # container's own address (https://0.0.0.0:10000).
+      - key: AUTH_URL
+        sync: false
       # From your production GitHub OAuth app (callback: <web URL>/api/auth/callback/github).
       - key: AUTH_GITHUB_ID
         sync: false
