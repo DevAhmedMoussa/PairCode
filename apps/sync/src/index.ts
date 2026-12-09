@@ -17,11 +17,13 @@ const server = await startSyncServer({
   bus,
   locks: bus ? new RedisLocks(bus.commands) : null,
   metricsPort: config.metricsPort,
+  allowedOrigins: config.allowedOrigins,
 });
 console.log(
   `[sync ${config.instanceId}] listening on :${server.port}` +
     (server.metricsPort !== null ? `, metrics on :${server.metricsPort}` : "") +
-    (bus ? ", Redis bridge on" : ", single instance (no REDIS_URL)"),
+    (bus ? ", Redis bridge on" : ", single instance (no REDIS_URL)") +
+    (config.allowedOrigins ? `, origins: ${config.allowedOrigins.join(" ")}` : ", any origin"),
 );
 
 let stopping = false;

@@ -30,6 +30,11 @@ export type SyncServerOptions = {
   roomLimits?: Partial<RoomLimits>;
   /** Port for /metrics (separate from the public port); null or absent = not served. */
   metricsPort?: number | null;
+  /**
+   * WebSocket upgrades must carry one of these `Origin`s (the web app), so another site
+   * can't open connections from a visitor's browser. null or absent = any origin.
+   */
+  allowedOrigins?: string[] | null;
 };
 
 export type SyncServer = {
@@ -98,7 +103,15 @@ export async function startSyncServer(options: SyncServerOptions): Promise<SyncS
     res.writeHead(404).end();
   });
 
-  const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES });
+  const allowed = options.allowedOrigins ? new Set(options.allowedOrigins) : null;
+  const wss = new WebSocketServer({
+    server: http,
+    maxPayload: MAX_MESSAGE_BYTES,
+    // Refused before the upgrade, with a plain HTTP 403: no socket, no room, no token check.
+    verifyClient: allowed
+      ? (info: { origin: string }) => allowed.has(info.origin)
+      : undefined,
+  });
   const stopHeartbeat = startHeartbeat(wss, options.heartbeatIntervalMs);
   const hooks = {
     onClose: (code: number) => metrics.closes.inc({ code: String(code) }),

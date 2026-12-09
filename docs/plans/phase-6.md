@@ -12,15 +12,15 @@ Spec items:
 
 ## 1. What runs where
 
-| Piece            | Render service                                   | Notes                                                                                      |
-| ---------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| Web (Next.js)    | Web service, Docker, target `web`                | `https://paircode-web.onrender.com` (or a custom domain)                                   |
-| Sync server      | Web service, Docker, target `sync`               | `wss://paircode-sync.onrender.com`; Render's proxy supports WebSockets and terminates TLS   |
-| Postgres         | Render Postgres                                  | Internal connection string, same region as the services                                   |
-| Redis            | Render Key Value (Valkey, Redis-compatible)      | Only needed with 2+ sync instances; with one instance `REDIS_URL` stays unset             |
-| Migrations       | `preDeployCommand` on the sync service           | `prisma migrate deploy` before each release (paid instance types only; see the options below) |
-| Prometheus/Grafana | Not deployed                                   | Render exposes one port per service; `/metrics` stays private. Grafana stays a local tool |
-| S3 (SeaweedFS)   | Not deployed                                     | Nothing uses it yet (reserved for the stretch "runner" phase)                              |
+| Piece              | Render service                              | Notes                                                                                         |
+| ------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Web (Next.js)      | Web service, Docker, target `web`           | `https://paircode-web.onrender.com` (or a custom domain)                                      |
+| Sync server        | Web service, Docker, target `sync`          | `wss://paircode-sync.onrender.com`; Render's proxy supports WebSockets and terminates TLS     |
+| Postgres           | Render Postgres                             | Internal connection string, same region as the services                                       |
+| Redis              | Render Key Value (Valkey, Redis-compatible) | Only needed with 2+ sync instances; with one instance `REDIS_URL` stays unset                 |
+| Migrations         | `preDeployCommand` on the sync service      | `prisma migrate deploy` before each release (paid instance types only; see the options below) |
+| Prometheus/Grafana | Not deployed                                | Render exposes one port per service; `/metrics` stays private. Grafana stays a local tool     |
+| S3 (SeaweedFS)     | Not deployed                                | Nothing uses it yet (reserved for the stretch "runner" phase)                                 |
 
 Everything is described in a **`render.yaml` Blueprint** in the repo. The owner connects the repo once, fills in the secrets, and Render creates all the services. After that, every push to `main` redeploys.
 

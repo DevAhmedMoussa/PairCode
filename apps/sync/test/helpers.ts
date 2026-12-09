@@ -51,6 +51,7 @@ export async function startTestEnv(
     lockTtlMs?: number;
     roomLimits?: Partial<RoomLimits>;
     metricsPort?: number | null;
+    allowedOrigins?: string[] | null;
   } = {},
 ): Promise<TestEnv> {
   const access = opts.access ?? new MemoryAccessStore();
@@ -68,6 +69,7 @@ export async function startTestEnv(
     locks: opts.locks,
     lockTtlMs: opts.lockTtlMs,
     roomLimits: opts.roomLimits,
+    allowedOrigins: opts.allowedOrigins,
     metricsPort: opts.metricsPort,
   });
   const clients: TestClient[] = [];

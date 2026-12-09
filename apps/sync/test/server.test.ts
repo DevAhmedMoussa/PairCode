@@ -58,6 +58,36 @@ describe("sync server lifecycle", () => {
   });
 });
 
+describe("WebSocket Origin check", () => {
+  async function attempt(e: TestEnv, origin?: string): Promise<"open" | number> {
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${e.server.port}/${e.room()}?token=${await e.token("u1")}`,
+      origin ? { origin } : {},
+    );
+    return new Promise((resolve) => {
+      ws.once("open", () => {
+        ws.close();
+        resolve("open");
+      });
+      ws.once("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+      ws.once("error", () => undefined);
+    });
+  }
+
+  it("accepts only the configured origins, before the upgrade", async () => {
+    env = await startTestEnv({ allowedOrigins: ["https://paircode.example"] });
+    expect(await attempt(env, "https://paircode.example")).toBe("open");
+    expect(await attempt(env, "https://evil.example")).toBe(401);
+    expect(await attempt(env)).toBe(401); // no Origin header (not a browser)
+    expect(env.server.connections()).toBe(0);
+  });
+
+  it("accepts any origin when none are configured (local dev)", async () => {
+    env = await startTestEnv();
+    expect(await attempt(env, "http://localhost:3000")).toBe("open");
+  });
+});
+
 describe("config", () => {
   const base = { SYNC_JWT_SECRET: "s".repeat(32), DATABASE_URL: "postgresql://x" };
 
@@ -66,6 +96,24 @@ describe("config", () => {
       port: 4100,
       instanceId: "a",
     });
+  });
+
+  it("falls back to the platform's PORT, with SYNC_PORT taking precedence", () => {
+    expect(loadConfig({ ...base, PORT: "10000" }).port).toBe(10000);
+    expect(loadConfig({ ...base, PORT: "10000", SYNC_PORT: "4100" }).port).toBe(4100);
+    expect(loadConfig(base).port).toBe(4000);
+  });
+
+  it("parses allowed origins, normalised, and rejects non-URLs", () => {
+    expect(loadConfig(base).allowedOrigins).toBeNull();
+    expect(
+      loadConfig({
+        ...base,
+        SYNC_ALLOWED_ORIGINS: "https://a.example/, http://localhost:3000",
+      }).allowedOrigins,
+    ).toEqual(["https://a.example", "http://localhost:3000"]);
+    expect(() => loadConfig({ ...base, SYNC_ALLOWED_ORIGINS: "not a url" })).toThrow();
+    expect(() => loadConfig({ ...base, SYNC_ALLOWED_ORIGINS: "ftp://a.example" })).toThrow();
   });
 
   it("rejects an invalid port, a short secret and a missing database", () => {

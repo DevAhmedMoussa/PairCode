@@ -20,7 +20,13 @@ import { syncUrl } from "@/lib/sync-url";
 /** Tokens live 5 minutes; refresh a minute early so reconnects always carry a fresh one. */
 const TOKEN_REFRESH_MS = (TIMINGS.wsJwtTtlSeconds - 60) * 1000;
 
-type TokenResponse = { token: string; role: Role; user: AwarenessUser };
+type TokenResponse = {
+  token: string;
+  role: Role;
+  user: AwarenessUser;
+  /** The sync server's public URL, from the web server's runtime config (null: default). */
+  syncUrl: string | null;
+};
 
 export type Status = "connecting" | "connected" | "disconnected";
 
@@ -76,6 +82,7 @@ export class ProjectConnection {
     fileRefused: new Set(),
   };
   private token = "";
+  private serverUrl = syncUrl();
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
   identity: TokenResponse | null = null;
@@ -128,6 +135,11 @@ export class ProjectConnection {
     }
     const result = (await res.json()) as TokenResponse;
     this.token = result.token;
+    if (result.syncUrl && result.syncUrl !== this.serverUrl) {
+      // Takes effect on the next (re)connect; connections only start after the first token.
+      this.serverUrl = result.syncUrl.replace(/\/+$/, "");
+      for (const conn of this.allConnections()) conn.provider.serverUrl = this.serverUrl;
+    }
     // y-websocket reads `params` on every (re)connect.
     for (const conn of this.allConnections()) conn.provider.params = { token: this.token };
     return result;
@@ -148,7 +160,7 @@ export class ProjectConnection {
   private connect(room: string): DocConnection {
     const doc = new Y.Doc();
     const local = new IndexeddbPersistence(`paircode:${room}`, doc);
-    const provider = new WebsocketProvider(syncUrl(), room, doc, {
+    const provider = new WebsocketProvider(this.serverUrl, room, doc, {
       connect: false,
       maxBackoffTime: TIMINGS.reconnectMaxMs,
       params: { token: this.token },

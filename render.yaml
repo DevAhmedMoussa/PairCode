@@ -1,0 +1,86 @@
+# Render Blueprint: the production deploy (Phase 6, ADR 0007).
+# Render reads this file when you choose New -> Blueprint, and re-syncs it on every push.
+#
+# Plans are "free" so nothing is billed by default. Free web services sleep after 15 minutes
+# without traffic (about a minute to wake up), and free Postgres expires after 30 days.
+# To upgrade, change `plan:` (for example to "starter" for the web services) and push.
+#
+# The region can't be changed after the services are created: pick the one closest to the
+# people who will use it before the first deploy.
+
+envVarGroups:
+  - name: paircode-shared
+    envVars:
+      # Web signs WebSocket tokens with it; sync verifies them. Generated once by Render.
+      - key: SYNC_JWT_SECRET
+        generateValue: true
+
+databases:
+  - name: paircode-db
+    databaseName: paircode
+    user: paircode
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    # Private network only: the services use the internal connection string.
+    ipAllowList: []
+
+services:
+  # WebSocket sync server. Applies database migrations on start (see its Dockerfile).
+  - type: web
+    name: paircode-sync
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./infra/render/sync.Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    # Deploy only commits whose GitHub checks (CI) passed.
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: paircode-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paircode-db
+          property: connectionString
+      # The web app's URL, e.g. https://paircode-web.onrender.com (no trailing slash).
+      # Browsers on any other site are refused. You enter it when creating the Blueprint.
+      - key: SYNC_ALLOWED_ORIGINS
+        sync: false
+      # Render routes one port per service; /metrics stays off in production.
+      - key: SYNC_METRICS_PORT
+        value: "off"
+      # Free instances have 512 MB: keep the heap below it.
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384
+
+  # Next.js web app (pages, REST API, GitHub sign-in).
+  - type: web
+    name: paircode-web
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./infra/render/web.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - fromGroup: paircode-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paircode-db
+          property: connectionString
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: AUTH_TRUST_HOST
+        value: "true"
+      # From your production GitHub OAuth app (callback: <web URL>/api/auth/callback/github).
+      - key: AUTH_GITHUB_ID
+        sync: false
+      - key: AUTH_GITHUB_SECRET
+        sync: false
+      # The sync server's public address, e.g. wss://paircode-sync.onrender.com
+      - key: SYNC_PUBLIC_URL
+        sync: false
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384
