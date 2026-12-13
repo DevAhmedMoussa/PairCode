@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { AppHeader } from "@/components/app-header";
 import { CreateProjectForm } from "@/components/create-project-form";
 import { ImportProjectForm } from "@/components/import-project-form";
+import { JoinProjectForm } from "@/components/join-project-form";
 import { db } from "@/lib/server/db";
 import { listProjects } from "@/lib/server/projects";
 
@@ -21,6 +22,7 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-semibold">Your projects</h1>
         <CreateProjectForm />
         <ImportProjectForm />
+        <JoinProjectForm />
         {projects.length === 0 ? (
           <p className="text-muted-foreground">
             No projects yet. Create one, or open an invite link.

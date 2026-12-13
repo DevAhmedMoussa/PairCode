@@ -16,6 +16,19 @@ const nextConfig: NextConfig = {
   // Dev only: lets a second browser profile use http://127.0.0.1:3000 (separate cookies)
   // for local two-person testing next to http://localhost:3000.
   allowedDevOrigins: ["127.0.0.1"],
+  // The runner sandbox has an opaque origin, so its workers fetch our /runner/ assets
+  // (worker script, pyflakes wheel) cross-origin. They hold nothing secret.
+  async headers() {
+    return [
+      {
+        source: "/runner/:file(.*\\.(?:js|whl))",
+        headers: [
+          { key: "access-control-allow-origin", value: "*" },
+          { key: "cross-origin-resource-policy", value: "cross-origin" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     resolveAlias: {
       // y-monaco (last released 2024) deep-imports this path, which monaco-editor >= 0.56

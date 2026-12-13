@@ -14,6 +14,13 @@ import "monaco-editor/languages/definitions/java/register.js";
 import "monaco-editor/languages/definitions/yaml/register.js";
 import "monaco-editor/languages/definitions/shell/register.js";
 import "monaco-editor/languages/definitions/sql/register.js";
+// Real diagnostics (red squiggles), completions and hovers for TypeScript and JavaScript.
+// Python diagnostics come from pyflakes in the runner sandbox (lib/runner/python-diagnostics.ts).
+import {
+  getTypeScriptWorker,
+  javascriptDefaults,
+  typescriptDefaults,
+} from "monaco-editor/languages/features/typescript/register.js";
 
 let configured = false;
 
@@ -21,9 +28,40 @@ export function setupMonaco(): typeof monaco {
   if (!configured) {
     configured = true;
     self.MonacoEnvironment = {
-      getWorker: () =>
-        new Worker(new URL("./editor.worker.ts", import.meta.url), { type: "module" }),
+      getWorker: (_id: string, label: string) =>
+        label === "typescript" || label === "javascript"
+          ? new Worker(new URL("./ts.worker.ts", import.meta.url), { type: "module" })
+          : new Worker(new URL("./editor.worker.ts", import.meta.url), { type: "module" }),
     };
+    const compilerOptions = {
+      allowNonTsExtensions: true,
+      allowJs: true,
+      // Type-check .js files too, so `cout << "hi"` in a .js file is flagged.
+      checkJs: true,
+      target: 99, // ESNext
+      // Every file is its own module: two files declaring `const x` don't clash.
+      moduleDetection: 3, // Force
+      module: 1, // CommonJS: what the runner can execute after compiling TypeScript
+      // Code runs in a Web Worker. (The compiler API takes lib file names, not tsconfig names.)
+      lib: ["lib.esnext.d.ts", "lib.webworker.d.ts"],
+      strict: true,
+    };
+    typescriptDefaults.setCompilerOptions(compilerOptions);
+    javascriptDefaults.setCompilerOptions({ ...compilerOptions, strict: false });
+    javascriptDefaults.setDiagnosticsOptions({
+      noSemanticValidation: false,
+      noSyntaxValidation: false,
+    });
   }
   return monaco;
+}
+
+/** Compiles an open TypeScript model to JavaScript for the runner (type errors don't block). */
+export async function compileTypeScript(uri: monaco.Uri): Promise<string> {
+  const getWorker = await getTypeScriptWorker();
+  const worker = await getWorker(uri);
+  const output = await worker.getEmitOutput(uri.toString());
+  const js = output.outputFiles.find((f) => f.name.endsWith(".js"));
+  if (!js) throw new Error("no JavaScript output");
+  return js.text;
 }

@@ -108,9 +108,7 @@ export async function startSyncServer(options: SyncServerOptions): Promise<SyncS
     server: http,
     maxPayload: MAX_MESSAGE_BYTES,
     // Refused before the upgrade, with a plain HTTP 403: no socket, no room, no token check.
-    verifyClient: allowed
-      ? (info: { origin: string }) => allowed.has(info.origin)
-      : undefined,
+    verifyClient: allowed ? (info: { origin: string }) => allowed.has(info.origin) : undefined,
   });
   const stopHeartbeat = startHeartbeat(wss, options.heartbeatIntervalMs);
   const hooks = {

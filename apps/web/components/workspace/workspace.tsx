@@ -2,13 +2,18 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Role } from "@paircode/protocol";
-import { setupMonaco } from "@/lib/monaco/setup";
+import { compileTypeScript, setupMonaco } from "@/lib/monaco/setup";
+import { runnableFor } from "@/lib/runner/languages";
+import { watchPythonDiagnostics } from "@/lib/runner/python-diagnostics";
+import { RunController } from "@/lib/runner/run-controller";
+import { acquireSandbox } from "@/lib/runner/shared-sandbox";
 import { WorkspaceController, type WorkspaceState } from "@/lib/collab/workspace-controller";
 import { DiffView } from "./diff-view";
 import { FileTree } from "./file-tree";
 import { Notices } from "./notices";
 import { PresenceBar } from "./presence-bar";
 import { PanelButtons, ReviewPanel, useReview } from "./review-panel";
+import { RunButton, RunPanel, useRun } from "./run-panel";
 import { TabsBar } from "./tabs-bar";
 
 const noSubscribe = () => () => {};
@@ -64,23 +69,65 @@ function Review(props: {
   );
 }
 
+/** Run button (top bar) and output panel (below the editor). See docs/adr/0008. */
+function Runner(props: {
+  controller: WorkspaceController;
+  run: RunController;
+  state: WorkspaceState;
+  slot: "button" | "panel";
+}) {
+  const { controller, run, state, slot } = props;
+  const runState = useRun(run);
+  if (slot === "panel") return <RunPanel run={run} state={runState} />;
+  const path = state.activeId ? controller.pathOf(state.activeId) : null;
+  return (
+    <RunButton
+      run={run}
+      state={runState}
+      disabled={!path || !runnableFor(path)}
+      onRun={() => runActive(controller, run)}
+    />
+  );
+}
+
+function runActive(controller: WorkspaceController, run: RunController): void {
+  const fileId = controller.getState().activeId;
+  const path = fileId ? controller.pathOf(fileId) : null;
+  const text = controller.session?.activeText();
+  if (fileId && path && text != null) void run.run({ fileId, path, text });
+}
+
 /** The project page: file tree, tabs, editor, presence and follow mode. */
 export default function Workspace(props: { projectId: string; role: Role }) {
   const { projectId, role } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [controller, setController] = useState<WorkspaceController | null>(null);
+  const [run, setRun] = useState<RunController | null>(null);
   const state = useWorkspace(controller);
   const readOnly = role === "VIEWER";
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const c = new WorkspaceController(projectId, readOnly, setupMonaco(), container);
+    const monaco = setupMonaco();
+    const c = new WorkspaceController(projectId, readOnly, monaco, container);
     setController(c);
     void c.start();
+    // Code runner and Python diagnostics share one sandbox iframe (ADR 0008).
+    const sandbox = acquireSandbox();
+    const runner = new RunController(monaco, sandbox.sandbox, compileTypeScript);
+    setRun(runner);
+    const stopDiagnostics = watchPythonDiagnostics(monaco, sandbox.sandbox);
+    c.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () =>
+      runActive(c, runner),
+    );
     // Exposed for manual and automated (Playwright) checks.
     (window as unknown as { __paircode?: unknown }).__paircode = c;
     return () => {
+      runner.cancel();
+      stopDiagnostics();
+      sandbox.release();
+      setRun(null);
       c.destroy();
       setController(null);
     };
@@ -97,6 +144,7 @@ export default function Workspace(props: { projectId: string; role: Role }) {
         {controller && state && (
           <>
             <PresenceBar controller={controller} state={state} readOnly={readOnly}>
+              {run && <Runner controller={controller} run={run} state={state} slot="button" />}
               <Review controller={controller} state={state} role={role} slot="buttons" />
             </PresenceBar>
             {state.blocked && (
@@ -118,6 +166,9 @@ export default function Workspace(props: { projectId: string; role: Role }) {
             </p>
           )}
         </div>
+        {controller && run && state && (
+          <Runner controller={controller} run={run} state={state} slot="panel" />
+        )}
       </main>
       {controller && state && (
         <Review controller={controller} state={state} role={role} slot="panel" />
