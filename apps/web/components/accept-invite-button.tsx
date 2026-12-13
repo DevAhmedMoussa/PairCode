@@ -9,7 +9,7 @@ export function AcceptInviteButton({ token }: { token: string }) {
   return (
     <div className="flex flex-col gap-2">
       <button
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+        className="rounded-xl bg-ink px-5 py-2.5 text-[15px] font-semibold text-chalk shadow-[4px_4px_0_var(--lagoon)] transition-transform hover:-translate-y-0.5"
         onClick={async () => {
           const res = await fetch(`/api/invites/${token}/accept`, { method: "POST" });
           const body = (await res.json()) as { projectId?: string; error?: string };
@@ -22,7 +22,7 @@ export function AcceptInviteButton({ token }: { token: string }) {
       >
         Join project
       </button>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
     </div>
   );
 }

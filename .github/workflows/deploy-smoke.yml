@@ -1,0 +1,25 @@
+name: Deploy smoke test
+
+# Checks the live site (ADR 0007): health, the sync server's Origin allow-list, sign-in
+# required for sync tokens, and the code runner's sandbox policy (ADR 0008).
+# Render deploys after CI passes, so this runs on demand and once a day.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test the live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run checks
+        env:
+          WEB_URL: https://paircode-web.onrender.com
+          SYNC_URL: https://paircode-sync.onrender.com
+        run: bash infra/render/smoke.sh

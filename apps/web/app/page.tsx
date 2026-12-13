@@ -1,8 +1,12 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { Logo } from "@/components/brand";
 import { SignInButtons } from "@/components/sign-in-buttons";
+import { TwoCursorHeadline } from "@/components/two-cursor-headline";
 
 type Props = { searchParams: Promise<{ next?: string }> };
+
+const STEPS = ["Create a project", "Send the invite link", "Type together"];
 
 export default async function HomePage({ searchParams }: Props) {
   const { next } = await searchParams;
@@ -11,14 +15,31 @@ export default async function HomePage({ searchParams }: Props) {
   if (session?.user?.id) redirect(redirectTo);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-8">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-4xl font-semibold tracking-tight">PairCode</h1>
-        <p className="text-muted-foreground">
-          Open a project by link and edit the same files together in real time.
-        </p>
-      </div>
-      <SignInButtons redirectTo={redirectTo} />
-    </main>
+    <div className="flex min-h-screen flex-col">
+      <header className="px-6 py-5 sm:px-10">
+        <Logo href="/" />
+      </header>
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center gap-10 px-6 py-12 sm:px-16">
+        <TwoCursorHeadline />
+        <div className="flex max-w-xl flex-col gap-8">
+          <p className="text-lg leading-relaxed text-ink-soft sm:text-xl">
+            Send a friend a link and write the same code at the same time. You see each
+            other&rsquo;s cursors as you type, run Python and JavaScript right in the browser, and
+            nothing is lost if your Wi-Fi drops.
+          </p>
+          <SignInButtons redirectTo={redirectTo} />
+        </div>
+      </main>
+      <footer className="border-t border-border px-6 py-5 sm:px-10">
+        <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-ink-soft">
+          {STEPS.map((step, i) => (
+            <li key={step} className="flex items-center gap-3">
+              {i > 0 && <span aria-hidden>→</span>}
+              {step}
+            </li>
+          ))}
+        </ol>
+      </footer>
+    </div>
   );
 }

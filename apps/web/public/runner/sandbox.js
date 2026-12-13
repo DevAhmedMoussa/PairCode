@@ -12,7 +12,7 @@
 //   {type:"ready"}, {type:"status", id, status:"loading"|"running"},
 //   {type:"out", id, stream, text}, {type:"done", id, status:"ok"|"error"|"timeout"|"cancelled"|"limit"|"failed", ms, error?},
 //   {type:"lint-result", id, diagnostics}
- 
+
 "use strict";
 
 const ASSETS = new URL(".", document.currentScript.src).href; // https://<web>/runner/

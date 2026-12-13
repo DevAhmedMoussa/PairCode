@@ -60,7 +60,7 @@ export function ReviewPanel(props: {
   if (!state.panel) return null;
   return (
     <aside
-      className="flex w-80 shrink-0 flex-col border-l border-neutral-800 bg-[#181818] text-sm"
+      className="flex w-80 shrink-0 flex-col border-l border-neutral-800 bg-night-2 text-sm"
       aria-label={LABELS[state.panel]}
       data-testid="review-panel"
     >

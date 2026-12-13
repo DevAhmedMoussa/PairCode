@@ -1,0 +1,20 @@
+# PairCode: 2-minute demo video (script and shot list)
+
+Record in 1080p with two browser windows side by side (left: you, right: a second account, e.g. a private window signed in as a friend). Use the live site. Total ≈ 2:00 at a relaxed pace (~140 words a minute).
+
+| Time      | On screen                                                                                                                      | Say                                                                                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00–0:12 | Landing page, then the dashboard                                                                                               | "This is PairCode, a code editor where several people type in the same file at the same time, like Google Docs for code. It's live on the web; you just sign in with GitHub."                                                                            |
+| 0:12–0:30 | Create a project → Settings → create an invite → copy link; right window pastes it into "Join with an invite code" and accepts | "I create a project and an invite link. Links expire, can be capped and revoked, and I'm the owner, so I decide who edits and who only watches. My friend pastes the link and joins."                                                                    |
+| 0:30–0:55 | Both type in `main.py`; cursors with names; typing indicators in the presence bar                                              | "Now we're both in the same file. Every keystroke reaches the other screen in a few milliseconds, and our cursors show who's where. Under the hood it's a CRDT, so even simultaneous edits on the same line merge the same way for both of us."          |
+| 0:55–1:10 | Right window clicks your avatar (follow mode), you switch files and scroll                                                     | "If I'm explaining something, my friend can follow me: their editor jumps to whatever I open and scroll to."                                                                                                                                             |
+| 1:10–1:30 | Type `cout<<"hi"` in Python: red squiggle; fix it; press ▶ Run, output appears                                                 | "It's a real editor: mistakes get underlined as you type. And you can run Python, JavaScript or TypeScript. The code runs in a locked sandbox in your own browser, never on our server, so a teammate's code can't touch your account or anyone's data." |
+| 1:30–1:45 | Leave a comment on a line; History panel → diff → restore → Ctrl+Z                                                             | "Comments stick to their line even as code moves, every file has version history with a diff, and restoring is just one undo away."                                                                                                                      |
+| 1:45–2:00 | README performance table or the blog post                                                                                      | "I load-tested it: one server keeps keystrokes under 100 milliseconds for 600 people typing at once. The code, the numbers and how I got there are on GitHub. Thanks for watching."                                                                      |
+
+## Before recording
+
+- Wake the site first (free plan: the first visit after 15 idle minutes takes about a minute).
+- Pre-create the second account's session so sign-in isn't on camera.
+- Run Python once beforehand so the interpreter is cached and the run is instant.
+- Turn off notifications; zoom the browser to 110–125% so code is readable.

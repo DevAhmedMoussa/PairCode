@@ -24,6 +24,9 @@ import {
 
 let configured = false;
 
+/** The workspace's Monaco theme ("Night", see app/globals.css). */
+export const EDITOR_THEME = "paircode-night";
+
 export function setupMonaco(): typeof monaco {
   if (!configured) {
     configured = true;
@@ -46,6 +49,45 @@ export function setupMonaco(): typeof monaco {
       lib: ["lib.esnext.d.ts", "lib.webworker.d.ts"],
       strict: true,
     };
+    monaco.editor.defineTheme(EDITOR_THEME, {
+      base: "vs-dark",
+      inherit: true,
+      rules: [
+        { token: "comment", foreground: "7a76a8", fontStyle: "italic" },
+        { token: "keyword", foreground: "ff8597" },
+        { token: "string", foreground: "5fe0cf" },
+        { token: "number", foreground: "ffd23f" },
+        { token: "type", foreground: "b7a8ff" },
+      ],
+      colors: {
+        "editor.background": "#15132b",
+        "editor.foreground": "#e9e7ff",
+        "editor.lineHighlightBackground": "#1e1b3a",
+        "editor.lineHighlightBorder": "#00000000",
+        "editor.selectionBackground": "#ff5a6e44",
+        "editor.inactiveSelectionBackground": "#ff5a6e22",
+        "editorCursor.foreground": "#ff5a6e",
+        "editorLineNumber.foreground": "#4d4978",
+        "editorLineNumber.activeForeground": "#d6d3f5",
+        "editorIndentGuide.background1": "#2d2950",
+        "editorGutter.background": "#15132b",
+        "editorWidget.background": "#1e1b3a",
+        "editorWidget.border": "#35315e",
+        "editorHoverWidget.background": "#1e1b3a",
+        "editorHoverWidget.border": "#35315e",
+        "editorSuggestWidget.background": "#1e1b3a",
+        "editorSuggestWidget.border": "#35315e",
+        "editorSuggestWidget.selectedBackground": "#2d2950",
+        "editorError.foreground": "#ff5a6e",
+        "editorWarning.foreground": "#ffd23f",
+        "scrollbarSlider.background": "#35315e88",
+        "scrollbarSlider.hoverBackground": "#423e6c",
+        "diffEditor.insertedTextBackground": "#14b8a62e",
+        "diffEditor.removedTextBackground": "#ff5a6e2e",
+      },
+    });
+    // The editor font comes from next/font; re-measure once it has loaded.
+    void document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
     typescriptDefaults.setCompilerOptions(compilerOptions);
     javascriptDefaults.setCompilerOptions({ ...compilerOptions, strict: false });
     javascriptDefaults.setDiagnosticsOptions({

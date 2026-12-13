@@ -30,7 +30,7 @@ function describeError(err) {
 
 async function loadPython() {
   importScripts(PYODIDE_BASE + "pyodide.js");
-   
+
   return loadPyodide({ indexURL: PYODIDE_BASE });
 }
 

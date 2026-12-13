@@ -32,7 +32,7 @@ export function DiffView(props: {
     host.style.inset = "0";
     container.appendChild(host);
     const editor = monaco.editor.createDiffEditor(host, {
-      theme: "vs-dark",
+      theme: "paircode-night", // defined in lib/monaco/setup.ts
       readOnly: true,
       originalEditable: false,
       automaticLayout: true,
@@ -73,7 +73,7 @@ export function DiffView(props: {
       role="dialog"
       aria-label="Compare version"
       data-testid="diff-view"
-      className="absolute inset-0 z-40 flex flex-col bg-[#1e1e1e]"
+      className="absolute inset-0 z-40 flex flex-col bg-night"
     >
       <div className="flex h-10 shrink-0 items-center gap-3 border-b border-neutral-800 px-3 text-xs">
         <span className="font-medium">{diff.label ?? "Automatic snapshot"}</span>

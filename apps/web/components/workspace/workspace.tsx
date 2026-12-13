@@ -134,8 +134,8 @@ export default function Workspace(props: { projectId: string; role: Role }) {
   }, [projectId, readOnly]);
 
   return (
-    <div className="flex h-full bg-[#1e1e1e] text-neutral-200">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-800 bg-[#181818]">
+    <div className="flex h-full bg-night text-neutral-200">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-800 bg-night-2">
         {controller && state && (
           <FileTree controller={controller} state={state} readOnly={readOnly} />
         )}

@@ -21,7 +21,7 @@ export function RunButton(props: {
   return busy(state) ? (
     <button
       onClick={() => run.cancel()}
-      className="shrink-0 rounded-md border border-red-700 px-2.5 py-1 text-red-300 hover:border-red-500"
+      className="shrink-0 rounded-full border-2 border-coral px-3.5 py-0.5 font-semibold text-coral hover:bg-coral hover:text-white"
     >
       ■ Stop
     </button>
@@ -29,8 +29,12 @@ export function RunButton(props: {
     <button
       onClick={onRun}
       disabled={disabled}
-      title="Run this file in a sandbox in your browser (Ctrl+Shift+Enter)"
-      className="shrink-0 rounded-md border border-emerald-700 px-2.5 py-1 text-emerald-300 hover:border-emerald-500 disabled:opacity-40"
+      title={
+        disabled
+          ? "Python, JavaScript and TypeScript files can run"
+          : "Run this file in a sandbox in your browser (Ctrl+Shift+Enter)"
+      }
+      className="shrink-0 rounded-full bg-butter px-3.5 py-1 font-semibold text-ink shadow-[2px_2px_0_var(--coral)] transition-transform hover:-translate-y-px disabled:bg-neutral-700 disabled:text-neutral-400 disabled:shadow-none"
     >
       ▶ Run
     </button>
@@ -73,7 +77,7 @@ export function RunPanel(props: { run: RunController; state: RunState }) {
   const summary = state.result ? describe(state.result) : null;
   return (
     <section
-      className="flex h-56 shrink-0 flex-col border-t border-neutral-800 bg-[#181818]"
+      className="flex h-56 shrink-0 flex-col border-t border-neutral-800 bg-night-2"
       aria-label="Run output"
       data-testid="run-panel"
     >

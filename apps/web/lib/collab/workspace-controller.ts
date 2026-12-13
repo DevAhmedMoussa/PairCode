@@ -94,10 +94,15 @@ export class WorkspaceController {
     this.files = this.conn.project.doc.getMap(FILES_MAP);
     this.editor = monaco.editor.create(container, {
       model: null,
-      theme: "vs-dark",
+      theme: "paircode-night", // defined in lib/monaco/setup.ts
       automaticLayout: true,
       minimap: { enabled: false },
       fontSize: 14,
+      fontFamily: "var(--font-jetbrains), ui-monospace, Menlo, Consolas, monospace",
+      fontLigatures: true,
+      lineHeight: 22,
+      cursorBlinking: "smooth",
+      renderLineHighlight: "all",
       padding: { top: 16 },
       // Comment markers live in the glyph margin.
       glyphMargin: true,

@@ -1,8 +1,69 @@
 # PairCode
 
-A browser-based, real-time collaborative code editor: several developers edit the same files at once, with live cursors and follow mode, built on Yjs CRDTs. See [docs/SPEC.md](docs/SPEC.md).
+**Live: [paircode-web.onrender.com](https://paircode-web.onrender.com)** · sign in with GitHub, create a project, send a friend the invite link, and type in the same file together.
 
-> Status: **Phase 5**. Sign in with GitHub, create a project (or import a public GitHub repository), invite people as editors or viewers, and edit a shared file tree together: tabs, live cursors, a presence bar with typing indicators, follow mode, "Bring everyone here" and per-user undo. Each file has version history with a diff view, named versions and undoable restore; line comments that stay on their line; a project chat; and zip export. Any number of sync instances share rooms through Redis, with a single Postgres writer per document, limits, backpressure, graceful shutdown and Prometheus metrics. How the sync works: [docs/sync-protocol.md](docs/sync-protocol.md). Load and chaos test results: [docs/results.md](docs/results.md).
+A browser-based, real-time collaborative code editor built on Yjs CRDTs. Spec: [docs/SPEC.md](docs/SPEC.md). Plain-language tour: [docs/RECAP.md](docs/RECAP.md). How keystrokes got under 100 ms: [the blog post](docs/blog/keystrokes-under-100ms.md).
+
+![PairCode: a red squiggle from pyflakes, then a sandboxed run](docs/runner-demo.png)
+
+> The live site runs on Render's free plan: after 15 minutes without visitors it sleeps, and the first visit takes about a minute to wake it.
+
+## What it does
+
+- **Edit together:** a shared file tree, tabs, live cursors with names, a presence bar with typing indicators, follow mode, "Bring everyone here", and undo that only undoes your own edits.
+- **Works offline:** keep typing without a connection; edits merge when you're back.
+- **Invite people safely:** owners create expiring, revocable invite links (or codes) for editors and viewers. The sync server checks your role in Postgres on every connection.
+- **Review:** per-file version history with a diff view, named versions and undoable restore; line comments that stay on their line as code moves; a project chat.
+- **Real editor feedback:** red squiggles from the TypeScript checker (TS and JS) and pyflakes (Python).
+- **Run code safely:** ▶ Run executes Python, JavaScript and TypeScript in a sandbox in _your_ browser, never on the server ([why](docs/adr/0008-sandboxed-runner-and-diagnostics.md)).
+- **Bring code in and out:** import a public GitHub repository, export a zip.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Each person's browser"]
+    M[Monaco editor] <--> Y[Yjs document<br/>+ IndexedDB copy]
+    R[Run sandbox<br/>iframe + Worker]
+  end
+  Y <-- "WebSocket: Yjs updates,<br/>cursors (awareness)" --> S1[Sync instance]
+  Y <-- WebSocket --> S2[Sync instance]
+  S1 <-- "doc: / aw: channels" --> RD[(Redis)]
+  S2 <--> RD
+  S1 -- "update log + snapshots<br/>(one writer per doc)" --> PG[(Postgres)]
+  S2 --> PG
+  M -- "REST: projects, invites,<br/>comments, versions" --> W[Next.js web app]
+  W --> PG
+  W -- "signed sync token" --> Y
+```
+
+- **Web (Next.js):** sign-in (GitHub), projects, invites, comments, chat, history. It issues a short-lived token naming the user and project; it never relays edits.
+- **Sync (Node `ws`):** holds live documents in memory and relays Yjs updates between everyone in a room. Stateless apart from that: anything durable goes to Postgres. Several instances share rooms through Redis. Details: [docs/sync-protocol.md](docs/sync-protocol.md).
+- **Deploy:** [render.yaml](render.yaml) (web, sync, Postgres). Decisions: [ADR 0007](docs/adr/0007-deploy-on-render.md).
+
+### What happens when you press a key
+
+1. Monaco changes the text; y-monaco turns that into a Yjs update of a few bytes ("insert `a` after character X of client Y").
+2. The update goes over the WebSocket to the sync instance, which checks you're allowed to edit this file and applies it to its copy.
+3. The instance forwards it to everyone else in the room (and through Redis to other instances). Frames for the same person in the same event-loop turn leave in one socket write.
+4. Their browsers apply it. Because Yjs is a CRDT, everyone ends with the same text whatever order edits arrive in.
+5. Twice a second the instance appends new updates to Postgres; every so often it writes a compact snapshot.
+
+### Why CRDTs
+
+Two people typing in the same line at the same time must end up with the same text, without a central server deciding the order of every keystroke. A CRDT (here Yjs) gives every character a unique identity, so concurrent edits merge the same way on every machine, including after minutes offline. That lets the server be a simple relay that can be restarted or scaled out. The costs we hit: documents remember deleted text (so we snapshot and compact), offsets must agree exactly (Monaco is forced to LF line endings), and permissions can't live in the data structure, so the server checks them on every message.
+
+## Performance
+
+Measured with a load driver that simulates rooms of 10 people each typing 5 characters a second (full method and caveats: [docs/results.md](docs/results.md)).
+
+| Sync instances | Concurrent typists with p95 under 100 ms | p95 at that load |
+| -------------- | ---------------------------------------- | ---------------- |
+| 1              | 600                                      | 87 ms            |
+| 2              | 500                                      | 52 ms            |
+| 4              | 400                                      | 32 ms            |
+
+All on one laptop, so more instances compete with the driver for the same CPU. The server's own forwarding time stayed at or under 0.5 ms p95. Killing an instance mid-test: all 200 of its clients reconnected within 1.7 s, and no edit was lost.
 
 ## Run locally
 
@@ -47,7 +108,7 @@ pnpm dev                           # web on :3000, sync on :4000
 | `pnpm dev`                                   | Run web and sync in watch mode                                                                                                                                                           |
 | `pnpm build`                                 | Build all packages and apps                                                                                                                                                              |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` | Checks run in CI                                                                                                                                                                         |
-| `pnpm e2e`                                   | Playwright: co-editing, follow mode, undo, offline merge, comments, restore, chat (needs Postgres; starts or reuses web and sync dev servers)                                            |
+| `pnpm e2e`                                   | Playwright: co-editing, follow mode, undo, offline merge, comments, restore, chat, the code runner and its sandbox (needs Postgres; starts or reuses web and sync dev servers)           |
 | `pnpm load`                                  | Load test at 1, 2 and 4 sync instances (needs Postgres and Redis); `pnpm load -- --instances 2 --chaos` kills one mid-test. Containerised: `docker compose --profile load run --rm load` |
 | `pnpm db:migrate`                            | Create a new migration from schema changes (dev)                                                                                                                                         |
 
@@ -60,7 +121,8 @@ packages/protocol Shared room names, wire messages, awareness types, limits
 packages/editor   Monaco + Yjs binding and live cursors
 packages/db       Prisma schema, migrations, client
 load-tests        Load and chaos test driver (simulated Yjs editors)
-infra/docker      Multi-target Dockerfile
+infra/docker      Multi-target Dockerfile (compose)
+infra/render      Dockerfiles for Render (render.yaml at the root)
 infra/nginx       Load balancer for the sync instances
 infra/prometheus  Scrape config; infra/grafana: datasource + dashboard
 docs/             Spec and ADRs

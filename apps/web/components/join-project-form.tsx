@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { parseInviteCode } from "@/lib/invite-code";
+import { field, primaryButton } from "@/lib/ui";
 
 /** "Join with an invite code": paste the link or the code a project owner sent you. */
 export function JoinProjectForm() {
@@ -24,9 +25,9 @@ export function JoinProjectForm() {
         router.push(`/invite/${code}`);
       }}
     >
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
         <input
-          className="flex-1 rounded-md border border-border bg-transparent px-3 py-2 font-mono text-sm"
+          className={`${field} font-mono text-sm`}
           placeholder="Paste an invite link or code"
           value={value}
           maxLength={400}
@@ -38,14 +39,11 @@ export function JoinProjectForm() {
           }}
           aria-label="Invite link or code"
         />
-        <button
-          disabled={value.trim() === ""}
-          className="rounded-md border border-border px-4 py-2 text-sm font-medium disabled:opacity-50"
-        >
+        <button disabled={value.trim() === ""} className={primaryButton}>
           Join project
         </button>
       </div>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
     </form>
   );
 }

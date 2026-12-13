@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 // Monaco touches `window` and `document` at import time, so it only ever loads in the browser.
 const Workspace = dynamic(() => import("./workspace"), {
   ssr: false,
-  loading: () => <div className="h-full bg-[#1e1e1e]" />,
+  loading: () => <div className="h-full bg-night" />,
 });
 
 export default Workspace;

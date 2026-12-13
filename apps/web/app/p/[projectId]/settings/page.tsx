@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { AppHeader } from "@/components/app-header";
+import { AppHeader, Crumb } from "@/components/app-header";
 import { InvitesPanel } from "@/components/invites-panel";
 import { MembersPanel } from "@/components/members-panel";
 import { db } from "@/lib/server/db";
 import { HttpError, getProjectForMember, listInvites, listMembers } from "@/lib/server/projects";
+import { userColor } from "@/lib/server/user-color";
 
 type Props = { params: Promise<{ projectId: string }> };
 
@@ -25,17 +26,19 @@ export default async function SettingsPage({ params }: Props) {
   const isOwner = project.role === "OWNER";
   const members = await listMembers(db(), projectId, userId);
   const invites = isOwner ? await listInvites(db(), projectId, userId) : [];
+  const color = await userColor(userId);
 
   return (
     <>
-      <AppHeader name={session.user.name}>
-        <span className="text-sm text-muted-foreground">/</span>
-        <Link href={`/p/${project.id}`} className="text-sm font-medium hover:underline">
+      <AppHeader name={session.user.name} color={color}>
+        <Crumb />
+        <Link href={`/p/${project.id}`} className="truncate font-semibold hover:underline">
           {project.name}
         </Link>
-        <span className="text-sm text-muted-foreground">/ Settings</span>
+        <Crumb />
+        <span className="text-ink-soft">{isOwner ? "Invite & settings" : "People"}</span>
       </AppHeader>
-      <main className="mx-auto flex max-w-2xl flex-col gap-8 p-8">
+      <main className="mx-auto flex max-w-2xl flex-col gap-12 px-5 pt-8 pb-16 sm:px-8">
         <MembersPanel
           projectId={project.id}
           members={members}

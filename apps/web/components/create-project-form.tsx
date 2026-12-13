@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { field, primaryButton } from "@/lib/ui";
 
 export function CreateProjectForm() {
   const router = useRouter();
@@ -11,7 +12,7 @@ export function CreateProjectForm() {
 
   return (
     <form
-      className="flex gap-2"
+      className="flex flex-col gap-2 sm:flex-row"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -31,20 +32,17 @@ export function CreateProjectForm() {
       }}
     >
       <input
-        className="flex-1 rounded-md border border-border bg-transparent px-3 py-2 text-sm"
-        placeholder="New project name"
+        className={field}
+        placeholder="Name it, e.g. weekend-game"
         value={name}
         maxLength={80}
         onChange={(e) => setName(e.target.value)}
         aria-label="Project name"
       />
-      <button
-        disabled={busy || name.trim() === ""}
-        className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-      >
-        Create
+      <button disabled={busy || name.trim() === ""} className={primaryButton}>
+        Create project
       </button>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
     </form>
   );
 }

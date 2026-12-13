@@ -33,8 +33,8 @@ export function MembersPanel(props: {
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">Members</h2>
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-ink">Members</h2>
+      <ul className="divide-y-2 divide-ink/10 overflow-hidden rounded-2xl border-2 border-ink/10 bg-white/70">
         {props.members.map(({ role, user }) => {
           const self = user.id === props.currentUserId;
           return (
@@ -51,7 +51,7 @@ export function MembersPanel(props: {
                 {props.isOwner && role !== "OWNER" ? (
                   <select
                     aria-label={`Role for ${user.name}`}
-                    className="rounded border border-border bg-transparent px-2 py-1"
+                    className="rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
                     value={role}
                     onChange={async (e) => {
                       if (await call("PATCH", user.id, { role: e.target.value })) router.refresh();
@@ -65,7 +65,7 @@ export function MembersPanel(props: {
                 )}
                 {role !== "OWNER" && (props.isOwner || self) && (
                   <button
-                    className="text-red-500 hover:underline"
+                    className="font-medium text-coral-ink hover:underline"
                     onClick={async () => {
                       if (!(await call("DELETE", user.id))) return;
                       if (self) router.push("/dashboard");
@@ -80,7 +80,7 @@ export function MembersPanel(props: {
           );
         })}
       </ul>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
     </section>
   );
 }

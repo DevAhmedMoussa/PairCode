@@ -1,27 +1,33 @@
 @import "tailwindcss";
 
-/* shadcn/ui design tokens (neutral). Components are added per phase with `pnpm dlx shadcn add`. */
+/*
+ * PairCode's look: two cursors, one file.
+ * - Shell pages (landing, dashboard, settings): "Chalk" periwinkle with "Ink".
+ * - The workspace: "Night" indigo (scoped with .pc-night, below).
+ * - Coral and Lagoon are the two cursor colours, used as the accents everywhere;
+ *   Butter is reserved for Run.
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-}
+  --chalk: #eeefff;
+  --chalk-2: #e2e4fb;
+  --ink: #1c1a3c;
+  --ink-soft: #5b5880;
+  --coral: #ff5a6e;
+  --coral-ink: #c8243e; /* coral dark enough for small text on chalk */
+  --lagoon: #14b8a6;
+  --butter: #ffd23f;
+  --night: #15132b;
+  --night-2: #1e1b3a;
+  --night-line: #35315e;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --border: oklch(1 0 0 / 10%);
-  }
+  --radius: 0.75rem;
+  --background: var(--chalk);
+  --foreground: var(--ink);
+  --muted: var(--chalk-2);
+  --muted-foreground: var(--ink-soft);
+  --primary: var(--ink);
+  --primary-foreground: var(--chalk);
+  --border: #c9cbef;
 }
 
 @theme inline {
@@ -32,10 +38,95 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-border: var(--border);
+  --color-chalk: var(--chalk);
+  --color-chalk-2: var(--chalk-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-coral: var(--coral);
+  --color-coral-ink: var(--coral-ink);
+  --color-lagoon: var(--lagoon);
+  --color-butter: var(--butter);
+  --color-night: var(--night);
+  --color-night-2: var(--night-2);
+  --color-night-line: var(--night-line);
   --radius-lg: var(--radius);
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}
+
+/*
+ * The workspace re-tints Tailwind's neutral and sky scales to Night indigo and Lagoon,
+ * so every workspace component picks up the palette without per-class rewrites.
+ */
+.pc-night {
+  --color-neutral-50: #f4f3ff;
+  --color-neutral-100: #e9e7ff;
+  --color-neutral-200: #d6d3f5;
+  --color-neutral-300: #b9b5e3;
+  --color-neutral-400: #9692c4;
+  --color-neutral-500: #77739f;
+  --color-neutral-600: #5a5682;
+  --color-neutral-700: #423e6c;
+  --color-neutral-800: #2d2950;
+  --color-neutral-900: #211e3e;
+  --color-sky-300: #7ee8db;
+  --color-sky-400: #3fd3c2;
+  --color-sky-500: #14b8a6;
+  --color-sky-600: #0f9e8f;
+  --color-sky-700: #0d7f74;
+  --color-sky-900: #0b4a46;
+  --color-sky-950: #072e2c;
+  background: var(--night);
+  color: var(--color-neutral-200);
+}
+
+/* The cursor-flag motif: a name tag shaped like a collaborator's cursor label. */
+.pc-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  border-radius: 0.2em 0.45em 0.45em 0.45em;
+  padding: 0.15em 0.55em;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: white;
+  white-space: nowrap;
+}
+
+/* A text caret: a 3px bar the height of the line. */
+.pc-caret {
+  display: inline-block;
+  width: 0.09em;
+  min-width: 3px;
+  height: 0.9em;
+  margin-left: 0.04em;
+  vertical-align: -0.06em;
+  border-radius: 2px;
+  animation: pc-blink 1.05s steps(1) infinite;
+}
+
+@keyframes pc-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-caret {
+    animation: none;
+  }
 }

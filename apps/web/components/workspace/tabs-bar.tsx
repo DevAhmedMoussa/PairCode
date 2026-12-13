@@ -10,7 +10,7 @@ export function TabsBar(props: { controller: WorkspaceController; state: Workspa
   return (
     <div
       role="tablist"
-      className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-neutral-800 bg-[#181818] text-xs"
+      className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-neutral-800 bg-night-2 text-xs"
     >
       {state.tabs.map((id) => {
         const path = controller.pathOf(id) ?? "";
@@ -27,7 +27,9 @@ export function TabsBar(props: { controller: WorkspaceController; state: Workspa
             data-path={path}
             title={path}
             className={`group flex items-center gap-2 border-r border-neutral-800 pr-1 pl-3 ${
-              active ? "bg-[#1e1e1e] text-neutral-100" : "text-neutral-400 hover:bg-[#1c1c1c]"
+              active
+                ? "bg-night text-neutral-100 shadow-[inset_0_2px_0_var(--coral)]"
+                : "text-neutral-400 hover:bg-neutral-900"
             }`}
           >
             <button type="button" className="font-mono" onClick={() => controller.activate(id)}>

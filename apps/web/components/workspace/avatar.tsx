@@ -29,7 +29,7 @@ export function PeopleDots({ users }: { users: AwarenessUser[] }) {
       {users.slice(0, 4).map((u) => (
         <span
           key={u.id}
-          className="h-2 w-2 rounded-full ring-1 ring-[#181818]"
+          className="h-2 w-2 rounded-full ring-1 ring-night-2"
           style={{ backgroundColor: safeColor(u.color) }}
         />
       ))}

@@ -23,7 +23,9 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">Invite links</h2>
+      <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-ink">
+        Invite links
+      </h2>
       <form
         className="flex flex-wrap items-end gap-3 text-sm"
         onSubmit={async (e) => {
@@ -48,7 +50,7 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
         <label className="flex flex-col gap-1">
           Role
           <select
-            className="rounded border border-border bg-transparent px-2 py-1"
+            className="rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
             value={role}
             onChange={(e) => setRole(e.target.value as "EDITOR" | "VIEWER")}
           >
@@ -62,7 +64,7 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
             type="number"
             min={1}
             max={30}
-            className="w-24 rounded border border-border bg-transparent px-2 py-1"
+            className="w-24 rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
           />
@@ -73,37 +75,51 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
             type="number"
             min={1}
             max={100}
-            className="w-24 rounded border border-border bg-transparent px-2 py-1"
+            className="w-24 rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
             value={maxUses}
             onChange={(e) => setMaxUses(e.target.value)}
           />
         </label>
-        <button className="rounded-md bg-primary px-4 py-1.5 font-medium text-primary-foreground">
+        <button className="rounded-xl bg-ink px-5 py-2 font-semibold text-chalk transition-transform hover:-translate-y-0.5">
           Create link
         </button>
       </form>
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
       {invites.length > 0 && (
-        <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+        <ul className="divide-y-2 divide-ink/10 overflow-hidden rounded-2xl border-2 border-ink/10 bg-white/70 text-sm">
           {invites.map((inv) => (
             <li key={inv.token} className="flex items-center justify-between gap-3 px-4 py-2">
-              <span>
-                {inv.role.toLowerCase()} · expires {new Date(inv.expiresAt).toLocaleDateString()} ·
-                used {inv.uses}
+              <span className="text-ink-soft">
+                <span
+                  className={`pc-flag mr-2 ${inv.role === "VIEWER" ? "bg-butter text-ink" : "bg-lagoon"}`}
+                >
+                  {inv.role.toLowerCase()}
+                </span>
+                expires {new Date(inv.expiresAt).toLocaleDateString()} · used {inv.uses}
                 {inv.maxUses ? `/${inv.maxUses}` : ""}
               </span>
               <span className="flex gap-3">
                 <button
-                  className="hover:underline"
+                  className="font-medium hover:underline"
                   onClick={async () => {
                     await navigator.clipboard.writeText(linkFor(inv.token));
-                    setCopied(inv.token);
+                    setCopied(`link:${inv.token}`);
                   }}
                 >
-                  {copied === inv.token ? "Copied" : "Copy link"}
+                  {copied === `link:${inv.token}` ? "Copied" : "Copy link"}
                 </button>
                 <button
-                  className="text-red-500 hover:underline"
+                  className="font-medium hover:underline"
+                  title="Just the code, for the “Join with a code” box"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(inv.token);
+                    setCopied(`code:${inv.token}`);
+                  }}
+                >
+                  {copied === `code:${inv.token}` ? "Copied" : "Copy code"}
+                </button>
+                <button
+                  className="font-medium text-coral-ink hover:underline"
                   onClick={async () => {
                     await fetch(`/api/projects/${projectId}/invites/${inv.token}`, {
                       method: "DELETE",

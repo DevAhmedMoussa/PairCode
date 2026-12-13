@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { AppHeader } from "@/components/app-header";
+import { AppHeader, Crumb } from "@/components/app-header";
 import Workspace from "@/components/workspace/workspace-loader";
 import { db } from "@/lib/server/db";
 import { HttpError, ensureProjectTree, getProjectForMember } from "@/lib/server/projects";
+import { userColor } from "@/lib/server/user-color";
 
 type Props = { params: Promise<{ projectId: string }> };
 
@@ -23,18 +24,21 @@ export default async function ProjectPage({ params }: Props) {
   const { projectId } = await params;
   const session = await auth();
   if (!session?.user?.id) redirect(`/?next=/p/${projectId}`);
-  const project = await load(projectId, session.user.id);
+  const [project, color] = await Promise.all([
+    load(projectId, session.user.id),
+    userColor(session.user.id),
+  ]);
 
   return (
-    <div className="flex h-screen flex-col">
-      <AppHeader name={session.user.name}>
-        <span className="text-sm text-muted-foreground">/</span>
-        <span className="text-sm font-medium">{project.name}</span>
+    <div className="pc-night flex h-screen flex-col">
+      <AppHeader name={session.user.name} color={color} tone="night">
+        <Crumb />
+        <span className="truncate font-semibold text-neutral-100">{project.name}</span>
         <Link
           href={`/p/${project.id}/settings`}
-          className="text-sm text-muted-foreground hover:underline"
+          className="shrink-0 rounded-full border border-night-line px-2.5 py-0.5 text-xs text-neutral-300 transition-colors hover:border-neutral-400 hover:text-white"
         >
-          Settings
+          {project.role === "OWNER" ? "Invite & settings" : "People"}
         </Link>
       </AppHeader>
       <div className="min-h-0 flex-1">

@@ -23,7 +23,7 @@ async function clearLocalDocuments(): Promise<void> {
 export function SignOutButton() {
   return (
     <button
-      className="text-sm text-muted-foreground hover:underline"
+      className="text-sm opacity-70 hover:underline hover:opacity-100"
       onClick={async () => {
         await clearLocalDocuments();
         await signOutAction();
