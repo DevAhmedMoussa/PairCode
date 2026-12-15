@@ -107,15 +107,34 @@ export async function createProject(db: PrismaClient, userId: string, name: stri
  * that can't be opened. An id that is never used is an empty, harmless row.
  */
 export async function createFile(db: PrismaClient, projectId: string, actorId: string) {
+  const { fileIds } = await createFiles(db, projectId, actorId, 1);
+  return { fileId: fileIds[0] as string };
+}
+
+/** Most file ids one request may register (uploads register in batches). */
+export const MAX_FILES_PER_REQUEST = 200;
+
+/** Registers `count` new file documents at once (an upload from the user's computer). */
+export async function createFiles(
+  db: PrismaClient,
+  projectId: string,
+  actorId: string,
+  count: number,
+) {
+  if (!Number.isInteger(count) || count < 1 || count > MAX_FILES_PER_REQUEST) {
+    throw new HttpError(400, `Register between 1 and ${MAX_FILES_PER_REQUEST} files at a time`);
+  }
   const role = await requireMember(db, projectId, actorId);
   if (!canEdit(role)) throw forbidden();
-  const count = await db.document.count({ where: { projectId, kind: "FILE" } });
-  if (count >= LIMITS.maxFilesPerProject) {
+  const existing = await db.document.count({ where: { projectId, kind: "FILE" } });
+  if (existing + count > LIMITS.maxFilesPerProject) {
     throw new HttpError(409, `A project can have at most ${LIMITS.maxFilesPerProject} files`);
   }
-  const fileId = newFileId();
-  await db.document.create({ data: { name: fileRoom(fileId), kind: "FILE", projectId } });
-  return { fileId };
+  const fileIds = Array.from({ length: count }, () => newFileId());
+  await db.document.createMany({
+    data: fileIds.map((id) => ({ name: fileRoom(id), kind: "FILE" as const, projectId })),
+  });
+  return { fileIds };
 }
 
 /**

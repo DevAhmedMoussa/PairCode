@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { baseName, parentPath, type AwarenessUser } from "@paircode/protocol";
 import { buildTree, type TreeNode } from "@paircode/editor";
 import type { WorkspaceController, WorkspaceState } from "@/lib/collab/workspace-controller";
+import { dragHasFiles, readDropped, readPicked, type ReadResult } from "@/lib/upload-read";
 import { PeopleDots } from "./avatar";
 
 type Editing =
@@ -26,6 +27,14 @@ export function FileTree(props: {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<Editing | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [uploadMenu, setUploadMenu] = useState(false);
+  const filesInput = useRef<HTMLInputElement>(null);
+
+  const upload = async (dir: string, read: Promise<ReadResult>) => {
+    if (dir) setCollapsed((c) => new Set([...c].filter((p) => p !== dir)));
+    const { sources, skipped } = await read;
+    await controller.upload(dir, sources, skipped);
+  };
 
   // Who is in which file (spec: presence shows "which file each person has open").
   const peopleIn = useMemo(() => {
@@ -72,6 +81,10 @@ export function FileTree(props: {
   const onDrop = (event: DragEvent, dir: string) => {
     event.preventDefault();
     setDropTarget(null);
+    if (dragHasFiles(event.dataTransfer)) {
+      void upload(dir, readDropped(event.dataTransfer));
+      return;
+    }
     const id = event.dataTransfer.getData(DRAG_TYPE);
     const entry = state.entries.find(([eid]) => eid === id)?.[1];
     if (!entry || parentPath(entry.path) === dir) return;
@@ -85,7 +98,8 @@ export function FileTree(props: {
       ? {}
       : {
           onDragOver: (e: DragEvent) => {
-            if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+            const types = e.dataTransfer.types;
+            if (!types.includes(DRAG_TYPE) && !dragHasFiles(e.dataTransfer)) return;
             e.preventDefault();
             e.stopPropagation();
             setDropTarget(dir);
@@ -225,24 +239,134 @@ export function FileTree(props: {
           Files
         </span>
         {!readOnly && (
-          <span className="flex gap-1">
+          <span className="relative flex gap-1">
             <IconButton label="New file" onClick={() => startCreate("", false)}>
               +
             </IconButton>
             <IconButton label="New folder" onClick={() => startCreate("", true)}>
               ⊞
             </IconButton>
+            <IconButton
+              label="Upload from your computer"
+              onClick={() => setUploadMenu((open) => !open)}
+            >
+              <UploadIcon />
+            </IconButton>
+            {uploadMenu && (
+              <div
+                role="menu"
+                className="absolute top-7 right-0 z-20 w-44 rounded-xl border border-neutral-700 bg-night-2 p-1 text-xs shadow-xl shadow-black/40"
+                onMouseLeave={() => setUploadMenu(false)}
+              >
+                <MenuItem
+                  onClick={() => {
+                    setUploadMenu(false);
+                    filesInput.current?.click();
+                  }}
+                >
+                  Upload files…
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setUploadMenu(false);
+                    document.getElementById(folderInputId)?.click();
+                  }}
+                >
+                  Upload a folder…
+                </MenuItem>
+                <p className="px-2.5 pt-1 pb-1.5 text-[11px] leading-4 text-neutral-500">
+                  or drop them on the file list
+                </p>
+              </div>
+            )}
+            <input
+              ref={filesInput}
+              type="file"
+              multiple
+              hidden
+              data-testid="upload-files"
+              onChange={(e) => {
+                const list = e.target.files;
+                if (list?.length) void upload("", readPicked(list));
+                e.target.value = "";
+              }}
+            />
+            <input
+              id={folderInputId}
+              // React has no prop for it: the attribute that makes this a folder picker.
+              ref={(el) => el?.setAttribute("webkitdirectory", "")}
+              type="file"
+              hidden
+              data-testid="upload-folder"
+              onChange={(e) => {
+                const list = e.target.files;
+                if (list?.length) void upload("", readPicked(list));
+                e.target.value = "";
+              }}
+            />
           </span>
         )}
       </div>
+      {state.uploading && (
+        <div
+          className="border-b border-neutral-800 px-3 py-2 text-xs text-neutral-400"
+          role="status"
+        >
+          Uploading {state.uploading.done} / {state.uploading.total}…
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-neutral-800">
+            <div
+              className="h-full rounded-full bg-lagoon transition-[width]"
+              style={{ width: `${(100 * state.uploading.done) / state.uploading.total}%` }}
+            />
+          </div>
+        </div>
+      )}
       <ul
         data-testid="file-tree"
         className={`min-h-0 flex-1 overflow-y-auto py-1 ${dropTarget === "" ? "bg-sky-950/30" : ""}`}
         {...dropProps("")}
       >
         {renderNodes(tree, 0, "")}
+        {!readOnly && tree.length > 0 && tree.length < 4 && (
+          <li className="pointer-events-none px-3 pt-3 text-[11px] text-neutral-600">
+            Drop files or folders here to add them
+          </li>
+        )}
       </ul>
     </div>
+  );
+}
+
+const folderInputId = "paircode-upload-folder";
+
+function MenuItem(props: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={props.onClick}
+      className="block w-full rounded-lg px-2.5 py-1.5 text-left text-neutral-200 hover:bg-neutral-800"
+    >
+      {props.children}
+    </button>
+  );
+}
+
+function UploadIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="13"
+      height="13"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M8 10.5V2.5M4.75 5.5 8 2.25l3.25 3.25M2.75 10.5v2a1.25 1.25 0 0 0 1.25 1.25h8a1.25 1.25 0 0 0 1.25-1.25v-2" />
+    </svg>
   );
 }
 

@@ -13,6 +13,7 @@ import {
 } from "@paircode/protocol";
 import { loadStoredDoc, textOf } from "./documents";
 import { HttpError, newFileId, requireMember } from "./projects";
+import { inSkippedDir, readTextFile } from "../text-files";
 
 /**
  * Phase 5: import a public GitHub repository as a new project, and export a project as a
@@ -27,9 +28,6 @@ export const IMPORT_LIMITS = {
   timeoutMs: 20_000,
   maxReportedSkips: 50,
 } as const;
-
-/** Directories never imported: VCS metadata and dependency folders. */
-const SKIPPED_DIRS = new Set([".git", "node_modules", ".next", "dist", "build", ".venv", "vendor"]);
 
 export type GithubSource = { owner: string; repo: string; ref: string | null };
 
@@ -65,15 +63,13 @@ export function selectFiles(archive: Record<string, Uint8Array>): {
   const files: ImportedFile[] = [];
   const folders = new Set<string>();
   const skipped: Skipped[] = [];
-  const decoder = new TextDecoder("utf-8", { fatal: true });
   const names = Object.keys(archive).sort();
   for (const name of names) {
     if (name.endsWith("/")) continue; // directory entry
     // GitHub archives put everything under "{repo}-{ref}/".
     const path = name.split("/").slice(1).join("/");
     if (!path) continue;
-    const segments = path.split("/");
-    if (segments.some((s) => SKIPPED_DIRS.has(s))) continue;
+    if (inSkippedDir(path)) continue;
     const bytes = archive[name];
     if (!bytes) continue;
     const problem = pathError(path);
@@ -81,20 +77,9 @@ export function selectFiles(archive: Record<string, Uint8Array>): {
       skipped.push({ path, reason: `invalid path (${problem})` });
       continue;
     }
-    if (bytes.length > LIMITS.maxDocumentBytes / 2) {
-      // Half the document limit: room to keep editing after import.
-      skipped.push({ path, reason: "larger than 1 MB" });
-      continue;
-    }
-    if (bytes.subarray(0, 8192).includes(0)) {
-      skipped.push({ path, reason: "binary" });
-      continue;
-    }
-    let text: string;
-    try {
-      text = decoder.decode(bytes);
-    } catch {
-      skipped.push({ path, reason: "not UTF-8 text" });
+    const read = readTextFile(bytes);
+    if ("reason" in read) {
+      skipped.push({ path, reason: read.reason });
       continue;
     }
     const newFolders: string[] = [];
@@ -104,8 +89,7 @@ export function selectFiles(archive: Record<string, Uint8Array>): {
       continue;
     }
     newFolders.forEach((f) => folders.add(f));
-    // Monaco models are LF-only (Yjs offsets assume it): normalise line endings once here.
-    files.push({ path, text: text.replace(/\r\n?/g, "\n") });
+    files.push({ path, text: read.text });
   }
   return { files, folders: [...folders].sort(), skipped };
 }

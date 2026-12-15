@@ -15,6 +15,7 @@ import {
   type MonacoApi,
   type Presence,
 } from "@paircode/editor";
+import { describeUpload, planUpload, type UploadSkip, type UploadSource } from "../upload-plan";
 import { ProjectConnection, type Status } from "./project-connection";
 import { ReviewController } from "./review-controller";
 
@@ -34,10 +35,15 @@ export type WorkspaceState = {
   toast: Toast | null;
   summon: ServerBroadcast | null;
   blocked: string | null;
+  /** Files from the user's computer being added (progress for the file tree). */
+  uploading: { done: number; total: number } | null;
   now: number;
 };
 
 const SUMMON_TIMEOUT_MS = 20_000;
+/** File ids registered per request, and file rooms written to at the same time. */
+const UPLOAD_BATCH = 200;
+const UPLOAD_PARALLEL = 4;
 const TOAST_MS = 6_000;
 
 function randomId(): string {
@@ -88,6 +94,7 @@ export class WorkspaceController {
       toast: null,
       summon: null,
       blocked: null,
+      uploading: null,
       now: Date.now(),
     };
     this.conn = new ProjectConnection(projectId);
@@ -276,6 +283,83 @@ export class WorkspaceController {
     this.files.set(id, entry);
     if (!isDir) this.activate(id);
     return null;
+  }
+
+  /**
+   * Adds files from the user's computer inside `dir`, keeping their folders. Each file is
+   * registered over REST, filled through its own sync room, and only then do all of them
+   * enter the tree in one transaction, so nobody opens a half-written file and everyone
+   * sees the upload appear at once. Returns a one-line summary (also shown as a toast).
+   */
+  async upload(
+    dir: string,
+    sources: UploadSource[],
+    alreadySkipped: UploadSkip[] = [],
+  ): Promise<string> {
+    if (this.readOnly) return "Viewers can't change files";
+    if (this.state.uploading) return "An upload is already running";
+    const plan = planUpload(this.state.entries, dir, sources);
+    const skipped = [...alreadySkipped, ...plan.skipped];
+    if (plan.files.length === 0) {
+      const text = skipped.length ? describeUpload(0, skipped) : "Nothing to upload";
+      this.showToast(text);
+      return text;
+    }
+    this.set({ uploading: { done: 0, total: plan.files.length } });
+    const written: Array<{ id: string; path: string }> = [];
+    try {
+      const ids: string[] = [];
+      for (let i = 0; i < plan.files.length; i += UPLOAD_BATCH) {
+        const count = Math.min(UPLOAD_BATCH, plan.files.length - i);
+        const res = await fetch(`/api/projects/${this.projectId}/files`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ count }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(body.error ?? "Could not add the files");
+        }
+        ids.push(...((await res.json()) as { fileIds: string[] }).fileIds);
+      }
+      let next = 0;
+      const worker = async () => {
+        while (next < plan.files.length) {
+          const i = next++;
+          const file = plan.files[i];
+          const id = ids[i];
+          if (!file || !id) continue;
+          if (await this.conn.writeNewFile(id, file.text)) written.push({ id, path: file.path });
+          else skipped.push({ path: file.path, reason: "the server didn't answer" });
+          const uploading = this.state.uploading;
+          if (uploading) this.set({ uploading: { ...uploading, done: uploading.done + 1 } });
+        }
+      };
+      await Promise.all(Array.from({ length: UPLOAD_PARALLEL }, worker));
+    } catch (error) {
+      this.set({ uploading: null });
+      const text = error instanceof Error ? error.message : "Could not add the files";
+      this.showToast(text);
+      return text;
+    }
+    const by = this.state.selfUserId ?? "";
+    const now = Date.now();
+    const needed = new Set(written.map((w) => w.path));
+    this.conn.project.doc.transact(() => {
+      for (const folder of plan.folders) {
+        if (![...needed].some((p) => p.startsWith(`${folder}/`))) continue;
+        this.files.set(randomId(), { path: folder, isDir: true, createdBy: by, createdAt: now });
+      }
+      for (const w of written) {
+        this.files.set(w.id, { path: w.path, isDir: false, createdBy: by, createdAt: now });
+      }
+    });
+    this.set({ uploading: null });
+    const first = [...written].sort((a, b) => a.path.localeCompare(b.path))[0];
+    if (first && written.length === 1) this.activate(first.id);
+    const text = describeUpload(written.length, skipped);
+    this.showToast(text);
+    return text;
   }
 
   suggestName(dir: string, isDir: boolean): string {

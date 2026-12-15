@@ -207,6 +207,42 @@ export class ProjectConnection {
     this.dispose(entry.conn);
   }
 
+  /**
+   * Fills a newly registered (empty) file with `text` through its sync room, the same path
+   * typing takes, and resolves once the socket has handed it to the network. Returns false
+   * if the server didn't answer in time. The IndexedDB copy keeps the text either way, so
+   * it is sent again the next time anyone in this browser opens the file.
+   */
+  async writeNewFile(fileId: string, text: string, timeoutMs = 20_000): Promise<boolean> {
+    const conn = this.openFile(fileId);
+    const { provider } = conn;
+    try {
+      const synced =
+        provider.synced ||
+        (await new Promise<boolean>((resolve) => {
+          const done = (ok: boolean) => {
+            clearTimeout(timer);
+            provider.off("sync", onSync);
+            resolve(ok);
+          };
+          const onSync = (isSynced: boolean) => isSynced && done(true);
+          const timer = setTimeout(() => done(false), timeoutMs);
+          provider.on("sync", onSync);
+        }));
+      if (!synced || this.destroyed) return false;
+      const content = conn.doc.getText("content");
+      if (content.length === 0 && text) content.insert(0, text);
+      const deadline = Date.now() + timeoutMs;
+      while (provider.ws && provider.ws.bufferedAmount > 0) {
+        if (Date.now() > deadline) return false;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return provider.wsconnected;
+    } finally {
+      this.closeFile(fileId);
+    }
+  }
+
   /** Sends a stateless message to everyone else in the project room. */
   broadcast(message: ClientBroadcast): void {
     const ws = this.project.provider.ws;

@@ -65,7 +65,10 @@ const PHASE_TEXT = {
   running: "Running…",
 };
 
-/** Output of the last run, below the editor. Only the person who ran it sees it. */
+/**
+ * Output of the last run, in a column right of the editor; it only appears once something
+ * runs, and can be closed. Only the person who ran it sees it.
+ */
 export function RunPanel(props: { run: RunController; state: RunState }) {
   const { run, state } = props;
   const outRef = useRef<HTMLPreElement>(null);
@@ -77,20 +80,37 @@ export function RunPanel(props: { run: RunController; state: RunState }) {
   const summary = state.result ? describe(state.result) : null;
   return (
     <section
-      className="flex h-56 shrink-0 flex-col border-t border-neutral-800 bg-night-2"
+      className="flex w-[38%] max-w-[640px] min-w-72 shrink-0 flex-col border-l border-neutral-800 bg-night-2"
       aria-label="Run output"
       data-testid="run-panel"
     >
-      <header className="flex items-center gap-3 border-b border-neutral-800 px-3 py-1.5 text-xs">
-        <span className="font-medium text-neutral-300">Output</span>
-        {state.file && <span className="truncate font-mono text-neutral-500">{state.file}</span>}
+      <header className="flex items-center gap-2 border-b border-neutral-800 px-3 py-2 text-xs">
+        <span className="font-medium text-neutral-200">Terminal</span>
+        {state.file && (
+          <span className="min-w-0 truncate rounded-md bg-neutral-800/70 px-1.5 py-0.5 font-mono text-neutral-400">
+            {state.file}
+          </span>
+        )}
+        <span className="ml-auto" />
+        <button onClick={() => run.clear()} className="text-neutral-400 hover:text-neutral-200">
+          Clear
+        </button>
+        <button
+          onClick={() => run.setOpen(false)}
+          className="grid h-5 w-5 place-items-center rounded-md text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+          aria-label="Close output"
+        >
+          ✕
+        </button>
+      </header>
+      <div className="flex items-center gap-2 border-b border-neutral-800/60 px-3 py-1.5 text-[11px]">
         <span
           className="text-neutral-600"
           title="Code runs in an isolated sandbox in your browser, never on the server. Only you see this output."
         >
           sandboxed · only you see this
         </span>
-        <span className="ml-auto" data-testid="run-status">
+        <span className="ml-auto truncate" data-testid="run-status">
           {busy(state) ? (
             <span className="text-sky-400">
               {PHASE_TEXT[state.phase as keyof typeof PHASE_TEXT]}
@@ -99,20 +119,10 @@ export function RunPanel(props: { run: RunController; state: RunState }) {
             summary && <span className={summary.tone}>{summary.text}</span>
           )}
         </span>
-        <button onClick={() => run.clear()} className="text-neutral-400 hover:text-neutral-200">
-          Clear
-        </button>
-        <button
-          onClick={() => run.setOpen(false)}
-          className="text-neutral-400 hover:text-neutral-200"
-          aria-label="Close output"
-        >
-          ✕
-        </button>
-      </header>
+      </div>
       <pre
         ref={outRef}
-        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[13px] leading-5"
+        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[13px] leading-5 whitespace-pre-wrap break-words"
         data-testid="run-output"
       >
         {state.output.map((chunk, i) => (

@@ -7,6 +7,7 @@ import {
   acceptInvite,
   changeRole,
   createFile,
+  createFiles,
   createInvite,
   createProject,
   ensureProjectTree,
@@ -94,6 +95,26 @@ describe.skipIf(!url)("projects, members and invites (real Postgres)", () => {
     expect(doc?.projectId).toBe(id);
     await expectStatus(createFile(db, id, ids.viewer), 403);
     await expectStatus(createFile(db, id, ids.stranger), 404);
+  });
+
+  it("createFiles registers a batch for uploads, within the per-request and project limits", async () => {
+    const id = await newProject();
+    await db.projectMember.createMany({
+      data: [
+        { projectId: id, userId: ids.editor, role: "EDITOR" },
+        { projectId: id, userId: ids.viewer, role: "VIEWER" },
+      ],
+    });
+    const { fileIds } = await createFiles(db, id, ids.editor, 5);
+    expect(new Set(fileIds).size).toBe(5);
+    const docs = await db.document.count({
+      where: { projectId: id, name: { in: fileIds.map((f) => `file:${f}`) } },
+    });
+    expect(docs).toBe(5);
+    await expectStatus(createFiles(db, id, ids.editor, 0), 400);
+    await expectStatus(createFiles(db, id, ids.editor, 201), 400);
+    await expectStatus(createFiles(db, id, ids.viewer, 2), 403);
+    await expectStatus(createFiles(db, id, ids.stranger, 2), 404);
   });
 
   it("ensureProjectTree gives a Phase 2 project its tree once, and never touches a used one", async () => {

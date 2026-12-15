@@ -69,7 +69,7 @@ function Review(props: {
   );
 }
 
-/** Run button (top bar) and output panel (below the editor). See docs/adr/0008. */
+/** Run button (top bar) and terminal (right of the editor, once something runs). ADR 0008. */
 function Runner(props: {
   controller: WorkspaceController;
   run: RunController;
@@ -155,20 +155,22 @@ export default function Workspace(props: { projectId: string; role: Role }) {
             <TabsBar controller={controller} state={state} />
           </>
         )}
-        <div className="relative min-h-0 flex-1">
-          <div ref={containerRef} className="absolute inset-0" data-testid="editor" />
-          {controller && state && (
-            <Review controller={controller} state={state} role={role} slot="diff" />
-          )}
-          {state && state.tabs.length === 0 && (
-            <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-neutral-500">
-              {state.entries.length === 0 ? "Loading…" : "Open a file from the tree"}
-            </p>
+        <div className="flex min-h-0 flex-1">
+          <div className="relative min-w-0 flex-1">
+            <div ref={containerRef} className="absolute inset-0" data-testid="editor" />
+            {controller && state && (
+              <Review controller={controller} state={state} role={role} slot="diff" />
+            )}
+            {state && state.tabs.length === 0 && (
+              <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-neutral-500">
+                {state.entries.length === 0 ? "Loading…" : "Open a file from the tree"}
+              </p>
+            )}
+          </div>
+          {controller && run && state && (
+            <Runner controller={controller} run={run} state={state} slot="panel" />
           )}
         </div>
-        {controller && run && state && (
-          <Runner controller={controller} run={run} state={state} slot="panel" />
-        )}
       </main>
       {controller && state && (
         <Review controller={controller} state={state} role={role} slot="panel" />
