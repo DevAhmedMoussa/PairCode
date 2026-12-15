@@ -17,7 +17,11 @@ const LABELS: Record<Panel, string> = { comments: "Comments", history: "History"
 export function PanelButtons(props: { review: ReviewController; state: ReviewState }) {
   const { review, state } = props;
   return (
-    <div className="flex shrink-0 items-center gap-1" role="tablist" aria-label="Side panels">
+    <div
+      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-white/[0.06]"
+      role="tablist"
+      aria-label="Side panels"
+    >
       {(Object.keys(LABELS) as Panel[]).map((panel) => (
         <button
           key={panel}
@@ -26,17 +30,17 @@ export function PanelButtons(props: { review: ReviewController; state: ReviewSta
           aria-selected={state.panel === panel}
           data-testid={`panel-${panel}`}
           onClick={() => review.open(panel)}
-          className={`relative rounded-md border px-2.5 py-1 ${
+          className={`relative rounded-md px-2.5 py-1 transition-colors ${
             state.panel === panel
-              ? "border-sky-500 bg-sky-950/60"
-              : "border-neutral-700 hover:border-neutral-500"
+              ? "bg-neutral-700/80 text-neutral-50 shadow-sm shadow-black/40"
+              : "text-neutral-400 hover:text-neutral-100"
           }`}
         >
           {LABELS[panel]}
           {panel === "chat" && state.unreadChat > 0 && (
             <span
               data-testid="chat-unread"
-              className="absolute -top-1.5 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-sky-500 px-1 text-[10px] font-semibold text-white"
+              className="absolute -top-1.5 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-sky-400 px-1 text-[10px] font-semibold text-night"
             >
               {state.unreadChat > 99 ? "99+" : state.unreadChat}
             </span>
@@ -60,7 +64,7 @@ export function ReviewPanel(props: {
   if (!state.panel) return null;
   return (
     <aside
-      className="flex w-80 shrink-0 flex-col border-l border-neutral-800 bg-night-2 text-sm"
+      className="pc-panel ml-2 flex w-80 shrink-0 flex-col text-sm"
       aria-label={LABELS[state.panel]}
       data-testid="review-panel"
     >

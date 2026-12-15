@@ -33,10 +33,10 @@ export default async function ProjectPage({ params }: Props) {
     <div className="pc-night flex h-screen flex-col">
       <AppHeader name={session.user.name} color={color} tone="night">
         <Crumb />
-        <span className="truncate font-semibold text-neutral-100">{project.name}</span>
+        <span className="truncate font-medium text-neutral-100">{project.name}</span>
         <Link
           href={`/p/${project.id}/settings`}
-          className="shrink-0 rounded-full border border-night-line px-2.5 py-0.5 text-xs text-neutral-300 transition-colors hover:border-neutral-400 hover:text-white"
+          className="shrink-0 rounded-lg bg-white/[0.04] px-2.5 py-1 text-xs text-neutral-300 ring-1 ring-white/[0.08] transition-colors hover:bg-white/[0.08] hover:text-white"
         >
           {project.role === "OWNER" ? "Invite & settings" : "People"}
         </Link>

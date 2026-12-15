@@ -16,6 +16,12 @@ test("Ana uploads a folder; Omar sees its files and their text live", async ({ b
   await openProject(ana, projectId);
   await openProject(omar, projectId);
 
+  await ana.page.getByTestId("upload-files").setInputFiles([
+    { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Plan\r\n") },
+    { name: "logo.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 0, 0]) },
+  ]);
+  await expect(ana.page.getByText("1 file added, 1 skipped (logo.png: binary)")).toBeVisible();
+
   // A real folder on disk, through the folder picker (OS temp dir: never under apps/web).
   const dir = await mkdtemp(path.join(tmpdir(), "paircode-upload-"));
   const game = path.join(dir, "game");

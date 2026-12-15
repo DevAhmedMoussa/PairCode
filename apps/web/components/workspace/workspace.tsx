@@ -14,9 +14,25 @@ import { Notices } from "./notices";
 import { PresenceBar } from "./presence-bar";
 import { PanelButtons, ReviewPanel, useReview } from "./review-panel";
 import { RunButton, RunPanel, useRun } from "./run-panel";
+import { Breadcrumb } from "./breadcrumb";
+import { DEFAULT_SIZES, LIMITS, Resizer, clamp, usePanelSizes } from "./resizer";
+import { StatusBar } from "./status-bar";
 import { TabsBar } from "./tabs-bar";
 
 const noSubscribe = () => () => {};
+
+function subscribeResize(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
+}
+
+function useWindowWidth(): number {
+  return useSyncExternalStore(
+    subscribeResize,
+    () => window.innerWidth,
+    () => 1440,
+  );
+}
 
 function useWorkspace(c: WorkspaceController | null): WorkspaceState | null {
   return useSyncExternalStore(
@@ -45,7 +61,7 @@ function Review(props: {
           href={`/api/projects/${controller.projectId}/export`}
           download
           title="Download the project as a zip (saved state)"
-          className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 hover:border-neutral-500"
+          className="shrink-0 rounded-lg px-2.5 py-1 text-neutral-400 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.05] hover:text-neutral-100"
         >
           Export
         </a>
@@ -75,10 +91,30 @@ function Runner(props: {
   run: RunController;
   state: WorkspaceState;
   slot: "button" | "panel";
+  width?: number;
+  maxWidth?: number;
+  onResize?: (width: number) => void;
 }) {
   const { controller, run, state, slot } = props;
   const runState = useRun(run);
-  if (slot === "panel") return <RunPanel run={run} state={runState} />;
+  if (slot === "panel") {
+    if (!runState.open) return null;
+    const width = props.width ?? DEFAULT_SIZES.terminal;
+    return (
+      <>
+        <Resizer
+          label="Resize terminal"
+          value={width}
+          min={LIMITS.terminal.min}
+          max={props.maxWidth ?? LIMITS.terminal.max}
+          defaultValue={DEFAULT_SIZES.terminal}
+          direction="left"
+          onChange={(w) => props.onResize?.(w)}
+        />
+        <RunPanel run={run} state={runState} width={width} />
+      </>
+    );
+  }
   const path = state.activeId ? controller.pathOf(state.activeId) : null;
   return (
     <RunButton
@@ -105,6 +141,16 @@ export default function Workspace(props: { projectId: string; role: Role }) {
   const [run, setRun] = useState<RunController | null>(null);
   const state = useWorkspace(controller);
   const readOnly = role === "VIEWER";
+  const [sizes, setSize] = usePanelSizes();
+  const windowWidth = useWindowWidth();
+  // Clamp at render too: a saved layout from a wider screen must not squeeze the editor.
+  const filesMax = Math.min(LIMITS.files.max, windowWidth * 0.4);
+  const filesWidth = clamp(sizes.files, LIMITS.files.min, filesMax);
+  const terminalMax = Math.min(
+    LIMITS.terminal.max,
+    windowWidth - filesWidth - LIMITS.editorMin - 48,
+  );
+  const terminalWidth = clamp(sizes.terminal, LIMITS.terminal.min, terminalMax);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -134,29 +180,43 @@ export default function Workspace(props: { projectId: string; role: Role }) {
   }, [projectId, readOnly]);
 
   return (
-    <div className="flex h-full bg-night text-neutral-200">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-800 bg-night-2">
-        {controller && state && (
-          <FileTree controller={controller} state={state} readOnly={readOnly} />
-        )}
-      </aside>
-      <main className="flex min-w-0 flex-1 flex-col">
-        {controller && state && (
-          <>
-            <PresenceBar controller={controller} state={state} readOnly={readOnly}>
-              {run && <Runner controller={controller} run={run} state={state} slot="button" />}
-              <Review controller={controller} state={state} role={role} slot="buttons" />
-            </PresenceBar>
-            {state.blocked && (
-              <div className="bg-red-950 px-4 py-2 text-sm text-red-200" role="alert">
-                {state.blocked} Reload to retry.
-              </div>
-            )}
-            <TabsBar controller={controller} state={state} />
-          </>
-        )}
-        <div className="flex min-h-0 flex-1">
-          <div className="relative min-w-0 flex-1">
+    <div className="flex h-full flex-col bg-night text-neutral-200">
+      <div className="flex min-h-0 flex-1 px-2 pt-2">
+        <aside
+          className="pc-panel flex shrink-0 flex-col"
+          style={{ width: filesWidth }}
+          aria-label="Files"
+        >
+          {controller && state && (
+            <FileTree controller={controller} state={state} readOnly={readOnly} />
+          )}
+        </aside>
+        <Resizer
+          label="Resize files"
+          value={filesWidth}
+          min={LIMITS.files.min}
+          max={filesMax}
+          defaultValue={DEFAULT_SIZES.files}
+          direction="right"
+          onChange={(w) => setSize("files", w)}
+        />
+        <main className="pc-panel flex min-w-0 flex-1 flex-col">
+          {controller && state && (
+            <>
+              <PresenceBar controller={controller} state={state} readOnly={readOnly}>
+                {run && <Runner controller={controller} run={run} state={state} slot="button" />}
+                <Review controller={controller} state={state} role={role} slot="buttons" />
+              </PresenceBar>
+              {state.blocked && (
+                <div className="bg-red-950 px-4 py-2 text-sm text-red-200" role="alert">
+                  {state.blocked} Reload to retry.
+                </div>
+              )}
+              <TabsBar controller={controller} state={state} />
+              <Breadcrumb controller={controller} state={state} />
+            </>
+          )}
+          <div className="relative min-h-0 flex-1">
             <div ref={containerRef} className="absolute inset-0" data-testid="editor" />
             {controller && state && (
               <Review controller={controller} state={state} role={role} slot="diff" />
@@ -167,14 +227,23 @@ export default function Workspace(props: { projectId: string; role: Role }) {
               </p>
             )}
           </div>
-          {controller && run && state && (
-            <Runner controller={controller} run={run} state={state} slot="panel" />
-          )}
-        </div>
-      </main>
-      {controller && state && (
-        <Review controller={controller} state={state} role={role} slot="panel" />
-      )}
+        </main>
+        {controller && run && state && (
+          <Runner
+            controller={controller}
+            run={run}
+            state={state}
+            slot="panel"
+            width={terminalWidth}
+            maxWidth={terminalMax}
+            onResize={(w) => setSize("terminal", w)}
+          />
+        )}
+        {controller && state && (
+          <Review controller={controller} state={state} role={role} slot="panel" />
+        )}
+      </div>
+      {controller && state && <StatusBar controller={controller} state={state} />}
       {controller && state && <Notices controller={controller} state={state} />}
     </div>
   );

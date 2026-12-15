@@ -6,6 +6,7 @@ import { buildTree, type TreeNode } from "@paircode/editor";
 import type { WorkspaceController, WorkspaceState } from "@/lib/collab/workspace-controller";
 import { dragHasFiles, readDropped, readPicked, type ReadResult } from "@/lib/upload-read";
 import { PeopleDots } from "./avatar";
+import { FileIcon, FolderIcon } from "./file-icon";
 
 type Editing =
   | { kind: "create"; dir: string; isDir: boolean; value: string; error: string | null }
@@ -151,10 +152,12 @@ export function FileTree(props: {
     const here = node.id ? (peopleIn.get(node.id) ?? []) : [];
     const row = (
       <div
-        className={`group flex items-center gap-1 py-0.5 pr-1 ${
-          active ? "bg-sky-900/40 text-neutral-50" : "hover:bg-neutral-800/70"
-        } ${dropTarget === node.path && node.isDir ? "outline outline-1 outline-sky-500" : ""}`}
-        style={{ paddingLeft: 8 + depth * 12 }}
+        className={`group relative mx-1.5 flex h-7 items-center gap-1 rounded-md pr-1 transition-colors ${
+          active
+            ? "bg-white/[0.07] text-neutral-50 before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-sky-400"
+            : "text-neutral-300 hover:bg-white/[0.04]"
+        } ${dropTarget === node.path && node.isDir ? "bg-sky-950/60 ring-1 ring-sky-500/60" : ""}`}
+        style={{ paddingLeft: 6 + depth * 14 }}
         draggable={!readOnly && node.id !== null}
         onDragStart={(e) => {
           if (node.id) e.dataTransfer.setData(DRAG_TYPE, node.id);
@@ -179,10 +182,14 @@ export function FileTree(props: {
             }
           }}
         >
-          <span className="w-3 shrink-0 text-neutral-500">
-            {node.isDir ? (isOpen ? "▾" : "▸") : ""}
+          <span
+            aria-hidden
+            className={`w-3 shrink-0 text-[10px] text-neutral-500 transition-transform ${isOpen ? "rotate-90" : ""}`}
+          >
+            {node.isDir ? "▶" : ""}
           </span>
-          <span className={`truncate ${node.isDir ? "" : "font-mono"}`}>{node.name}</span>
+          {node.isDir ? <FolderIcon open={isOpen} /> : <FileIcon path={node.path} />}
+          <span className={`truncate ${node.isDir ? "font-medium" : ""}`}>{node.name}</span>
           {node.duplicate && (
             <span className="text-[10px] text-amber-400" title="Two entries have this path">
               (dup)
@@ -234,10 +241,8 @@ export function FileTree(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-neutral-800 px-3">
-        <span className="text-xs font-semibold tracking-wide text-neutral-400 uppercase">
-          Files
-        </span>
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/[0.06] px-3">
+        <span className="text-[13px] font-semibold text-neutral-100">Explorer</span>
         {!readOnly && (
           <span className="relative flex gap-1">
             <IconButton label="New file" onClick={() => startCreate("", false)}>
@@ -255,7 +260,7 @@ export function FileTree(props: {
             {uploadMenu && (
               <div
                 role="menu"
-                className="absolute top-7 right-0 z-20 w-44 rounded-xl border border-neutral-700 bg-night-2 p-1 text-xs shadow-xl shadow-black/40"
+                className="absolute top-8 right-0 z-20 w-48 rounded-xl border border-white/10 bg-neutral-900/90 p-1 text-xs shadow-2xl shadow-black/60 backdrop-blur-xl"
                 onMouseLeave={() => setUploadMenu(false)}
               >
                 <MenuItem
@@ -323,13 +328,14 @@ export function FileTree(props: {
       )}
       <ul
         data-testid="file-tree"
-        className={`min-h-0 flex-1 overflow-y-auto py-1 ${dropTarget === "" ? "bg-sky-950/30" : ""}`}
+        className={`min-h-0 flex-1 overflow-y-auto py-1.5 text-[13px] ${dropTarget === "" ? "bg-sky-950/30" : ""}`}
         {...dropProps("")}
       >
         {renderNodes(tree, 0, "")}
-        {!readOnly && tree.length > 0 && tree.length < 4 && (
-          <li className="pointer-events-none px-3 pt-3 text-[11px] text-neutral-600">
-            Drop files or folders here to add them
+        {!readOnly && state.entries.length > 0 && state.entries.length < 12 && (
+          <li className="pointer-events-none mx-2.5 mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.1] py-4 text-xs text-neutral-500">
+            <UploadIcon />
+            Drop files or folders to import
           </li>
         )}
       </ul>
@@ -345,7 +351,7 @@ function MenuItem(props: { onClick: () => void; children: ReactNode }) {
       type="button"
       role="menuitem"
       onClick={props.onClick}
-      className="block w-full rounded-lg px-2.5 py-1.5 text-left text-neutral-200 hover:bg-neutral-800"
+      className="block w-full rounded-md px-2.5 py-1.5 text-left text-neutral-200 hover:bg-sky-500 hover:text-night"
     >
       {props.children}
     </button>
@@ -378,7 +384,7 @@ function IconButton(props: { label: string; onClick: () => void; children: React
       title={props.label}
       onMouseDown={(e) => e.preventDefault()} // keep an open name input from blurring first
       onClick={props.onClick}
-      className="grid h-5 w-5 place-items-center rounded text-neutral-400 hover:bg-neutral-700 hover:text-neutral-100"
+      className="grid h-6 w-6 place-items-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.07] hover:text-neutral-100"
     >
       {props.children}
     </button>

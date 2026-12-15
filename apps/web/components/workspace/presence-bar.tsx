@@ -20,23 +20,13 @@ export function PresenceBar(props: {
   const others = state.people.filter((p) => p.user.id !== state.selfUserId);
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-3 border-b border-neutral-800 px-3 text-xs">
-      <span
-        data-testid="status"
-        className={`rounded px-2 py-0.5 ${
-          state.status === "connected"
-            ? "bg-emerald-900/60 text-emerald-300"
-            : "bg-amber-900/60 text-amber-300"
-        }`}
-      >
-        {state.status}
-      </span>
+    <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-white/[0.06] px-3 text-xs">
       {state.offlineCopy && <span className="text-neutral-400">showing local copy</span>}
       {readOnly && (
-        <span className="rounded bg-neutral-800 px-2 py-0.5 text-neutral-300">view only</span>
+        <span className="rounded-md bg-neutral-800 px-2 py-0.5 text-neutral-300">view only</span>
       )}
 
-      <ul className="ml-auto flex min-w-0 items-center gap-1.5" aria-label="People in this project">
+      <ul className="flex min-w-0 items-center gap-1.5" aria-label="People in this project">
         {state.people.map((p) => {
           const self = p.user.id === state.selfUserId;
           const followed = state.following === p.user.id;
@@ -58,8 +48,8 @@ export function PresenceBar(props: {
                 }
                 className={`flex max-w-56 items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 transition-colors ${
                   followed
-                    ? "border-sky-400 bg-sky-950/60"
-                    : "border-neutral-700 enabled:hover:border-neutral-500"
+                    ? "border-sky-400/70 bg-sky-950/60"
+                    : "border-white/[0.08] bg-white/[0.03] enabled:hover:border-white/20"
                 }`}
               >
                 <Avatar user={p.user} size={20} />
@@ -89,11 +79,12 @@ export function PresenceBar(props: {
         <button
           type="button"
           onClick={() => controller.summonEveryone()}
-          className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 hover:border-neutral-500"
+          className="shrink-0 rounded-lg px-2.5 py-1 text-neutral-400 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.05] hover:text-neutral-100"
         >
           Bring everyone here
         </button>
       )}
+      <span className="ml-auto" />
       {children}
     </div>
   );

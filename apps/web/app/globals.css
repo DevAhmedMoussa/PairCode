@@ -67,29 +67,58 @@ body {
 }
 
 /*
- * The workspace re-tints Tailwind's neutral and sky scales to Night indigo and Lagoon,
- * so every workspace component picks up the palette without per-class rewrites.
+ * The workspace: "Graphite" with a Mint accent, macOS-style. Panels float as rounded
+ * cards on a darker window. Tailwind's neutral and sky scales are re-tinted here, so every
+ * workspace component picks up the palette without per-class rewrites.
  */
 .pc-night {
-  --color-neutral-50: #f4f3ff;
-  --color-neutral-100: #e9e7ff;
-  --color-neutral-200: #d6d3f5;
-  --color-neutral-300: #b9b5e3;
-  --color-neutral-400: #9692c4;
-  --color-neutral-500: #77739f;
-  --color-neutral-600: #5a5682;
-  --color-neutral-700: #423e6c;
-  --color-neutral-800: #2d2950;
-  --color-neutral-900: #211e3e;
-  --color-sky-300: #7ee8db;
-  --color-sky-400: #3fd3c2;
-  --color-sky-500: #14b8a6;
-  --color-sky-600: #0f9e8f;
-  --color-sky-700: #0d7f74;
-  --color-sky-900: #0b4a46;
-  --color-sky-950: #072e2c;
+  --night: #0e1012; /* the window, between panels */
+  --night-2: #17191d; /* a panel (also the editor background) */
+  --night-line: #26292e;
+  --lagoon: #5fe0b8; /* mint */
+  --color-neutral-50: #f6f7f9;
+  --color-neutral-100: #eceef1;
+  --color-neutral-200: #d8dce1;
+  --color-neutral-300: #b6bcc4;
+  --color-neutral-400: #8d949d;
+  --color-neutral-500: #6b727b;
+  --color-neutral-600: #50565e;
+  --color-neutral-700: #3a3f46;
+  --color-neutral-800: #282c31;
+  --color-neutral-900: #1d2024;
+  --color-sky-300: #a3f0d4;
+  --color-sky-400: #6ee5bd;
+  --color-sky-500: #3fd3a3;
+  --color-sky-600: #25b487;
+  --color-sky-700: #1b8a68;
+  --color-sky-900: #0f3f31;
+  --color-sky-950: #0a271f;
   background: var(--night);
   color: var(--color-neutral-200);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+    var(--font-instrument), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  ::selection {
+    background: color-mix(in srgb, var(--lagoon) 30%, transparent);
+  }
+}
+
+/* A floating panel: rounded, a hairline edge, a top highlight and a soft drop shadow. */
+.pc-panel {
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.06);
+  background: var(--night-2);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.035),
+    0 12px 32px -20px rgb(0 0 0 / 0.9);
+}
+
+/* Thin, rounded scrollbars that only show their thumb. */
+.pc-night * {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
 }
 
 /* The cursor-flag motif: a name tag shaped like a collaborator's cursor label. */

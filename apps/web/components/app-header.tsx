@@ -18,7 +18,7 @@ export function AppHeader({
   return (
     <header
       className={`flex h-14 shrink-0 items-center justify-between gap-4 px-5 ${
-        night ? "border-b border-night-line bg-night-2 text-neutral-200" : "text-ink"
+        night ? "bg-night text-neutral-200" : "text-ink"
       }`}
     >
       <nav className="flex min-w-0 items-center gap-3 text-sm" aria-label="Breadcrumb">
