@@ -70,7 +70,17 @@ export function GithubPanel(props: { github: GithubController; projectName: stri
           </p>
         )}
         {!status ? (
-          <p className="px-3 py-4 text-xs text-neutral-500">Loading…</p>
+          error ? (
+            <button
+              type="button"
+              onClick={() => void github.refresh()}
+              className="mx-3 mt-3 rounded-lg border border-hl/10 px-3 py-1.5 text-xs text-neutral-200 hover:bg-hl/[0.05]"
+            >
+              Try again
+            </button>
+          ) : (
+            <p className="px-3 py-4 text-xs text-neutral-500">Loading…</p>
+          )
         ) : !status.configured ? (
           <Section title="Not set up">
             <p className="text-xs leading-5 text-neutral-400">

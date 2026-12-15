@@ -125,7 +125,8 @@ describe("project rooms over the wire", () => {
       new Promise((r) => listener.ws.once("open", r)),
       new Promise((r) => sender.ws.once("open", r)),
     ]);
-    await new Promise((r) => setTimeout(r, 50)); // both joined
+    // Joining reads the role from Postgres: wait until both are really in the room.
+    await waitFor(() => env!.server.rooms.get(room)?.size === 2);
 
     // A forged "from" is ignored; a second summon within the interval is dropped.
     sender.ws.send(broadcastMessage('{"kind":"summon","from":{"id":"omar","name":"Omar"}}'));
@@ -158,7 +159,8 @@ describe("project rooms over the wire", () => {
       new Promise((r) => listener.ws.once("open", r)),
       new Promise((r) => sender.ws.once("open", r)),
     ]);
-    await new Promise((r) => setTimeout(r, 50)); // both joined
+    // Joining reads the role from Postgres: wait until both are really in the room.
+    await waitFor(() => env!.server.rooms.get(room)?.size === 2);
 
     for (let i = 0; i < 20; i++) {
       sender.ws.send(broadcastMessage('{"kind":"refresh","topic":"comments","fileId":"f1"}'));
