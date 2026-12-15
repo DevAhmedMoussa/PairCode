@@ -42,9 +42,23 @@ export function route<A extends unknown[]>(
         return NextResponse.json({ error: err.message }, { status: err.status });
       }
       console.error(err);
+      if (isSchemaBehind(err)) {
+        // The web deploy is ahead of the database: the sync service applies migrations
+        // when it starts (ADR 0007), and hasn't yet (or its deploy failed).
+        return NextResponse.json(
+          { error: "The database is being updated. Try again in a minute." },
+          { status: 503 },
+        );
+      }
       return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
     }
   };
+}
+
+/** Prisma's "table / column does not exist": a migration hasn't been applied. */
+export function isSchemaBehind(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === "P2021" || code === "P2022";
 }
 
 export function syncSecret(): string {
