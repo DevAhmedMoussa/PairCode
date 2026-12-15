@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { currentTheme } from "@/lib/theme";
 import type { WorkspaceController } from "@/lib/collab/workspace-controller";
 import type { ReviewState } from "@/lib/collab/review-controller";
 
@@ -32,7 +33,7 @@ export function DiffView(props: {
     host.style.inset = "0";
     container.appendChild(host);
     const editor = monaco.editor.createDiffEditor(host, {
-      theme: "paircode-night", // defined in lib/monaco/setup.ts
+      theme: `paircode-${currentTheme()}`, // defined in lib/monaco/setup.ts
       readOnly: true,
       originalEditable: false,
       automaticLayout: true,
@@ -87,7 +88,7 @@ export function DiffView(props: {
               type="button"
               data-testid="restore-version"
               onClick={() => controller.review.restore()}
-              className="rounded bg-sky-600 px-2.5 py-1 text-white hover:bg-sky-500"
+              className="rounded bg-lagoon px-2.5 py-1 font-medium text-on-accent hover:brightness-110"
             >
               Restore this version
             </button>

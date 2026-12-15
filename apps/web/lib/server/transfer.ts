@@ -109,9 +109,18 @@ async function download(source: GithubSource, fetchImpl: typeof fetch): Promise<
   if (res.status === 404)
     throw new HttpError(404, "Repository or branch not found (is it public?)");
   if (!res.ok || !res.body) throw new HttpError(502, `GitHub answered ${res.status}`);
+  return readLimited(res, IMPORT_LIMITS.maxDownloadBytes, "Repository is larger than 30 MB");
+}
+
+/** Reads a response body, refusing (413) past `max` bytes. */
+export async function readLimited(
+  res: Response,
+  max: number,
+  tooLarge: string,
+): Promise<Uint8Array> {
+  if (!res.body) throw new HttpError(502, "Empty response from GitHub");
   const declared = Number(res.headers.get("content-length") ?? 0);
-  if (declared > IMPORT_LIMITS.maxDownloadBytes)
-    throw new HttpError(413, "Repository is larger than 30 MB");
+  if (declared > max) throw new HttpError(413, tooLarge);
   const chunks: Uint8Array[] = [];
   let total = 0;
   const reader = res.body.getReader();
@@ -119,9 +128,9 @@ async function download(source: GithubSource, fetchImpl: typeof fetch): Promise<
     const { done, value } = await reader.read();
     if (done) break;
     total += value.length;
-    if (total > IMPORT_LIMITS.maxDownloadBytes) {
+    if (total > max) {
       await reader.cancel();
-      throw new HttpError(413, "Repository is larger than 30 MB");
+      throw new HttpError(413, tooLarge);
     }
     chunks.push(value);
   }
@@ -218,18 +227,14 @@ export async function importFromGithub(
 }
 
 /**
- * The project as a zip: every file's saved text at its path, plus empty folders. If two
- * entries share a path (a race the tree allows; see ADR 0004), the later one is renamed
- * "name (2).ext" rather than overwritten.
+ * The project's saved files: every file's text at its path, plus folders. If two entries
+ * share a path (a race the tree allows; see ADR 0004), the later one is renamed
+ * "name (2).ext" rather than overwritten. Used by the zip export and GitHub pushes.
  */
-export async function exportProject(
+export async function readProjectFiles(
   db: PrismaClient,
   projectId: string,
-  userId: string,
-): Promise<{ filename: string; zip: Uint8Array }> {
-  await requireMember(db, projectId, userId);
-  const project = await db.project.findUnique({ where: { id: projectId }, select: { name: true } });
-  if (!project) throw new HttpError(404, "Not found");
+): Promise<{ files: Array<{ path: string; text: string }>; folders: string[] }> {
   const { doc } = await loadStoredDoc(db, projectRoom(projectId));
   const entries: Array<[string, FileEntry]> = [];
   for (const [id, value] of doc.getMap(FILES_MAP).entries()) {
@@ -238,7 +243,6 @@ export async function exportProject(
   }
   entries.sort((a, b) => a[1].createdAt - b[1].createdAt || a[0].localeCompare(b[0]));
 
-  const zippable: Zippable = {};
   const used = new Set<string>();
   const unique = (path: string): string => {
     if (!used.has(path)) return path;
@@ -247,7 +251,7 @@ export async function exportProject(
     const [stem, ext] = dot > slash + 1 ? [path.slice(0, dot), path.slice(dot)] : [path, ""];
     for (let n = 2; ; n++) if (!used.has(`${stem} (${n})${ext}`)) return `${stem} (${n})${ext}`;
   };
-  // The tree is written by clients: only export documents that really belong to this
+  // The tree is written by clients: only read documents that really belong to this
   // project (an editor could add another project's file id to their own tree).
   const owned = new Set(
     (
@@ -257,17 +261,35 @@ export async function exportProject(
       })
     ).map((d) => d.name),
   );
+  const files: Array<{ path: string; text: string }> = [];
+  const folders: string[] = [];
   for (const [id, entry] of entries) {
-    if (!entry.isDir && !owned.has(fileRoom(id))) continue;
     if (entry.isDir) {
-      zippable[`${entry.path}/`] = new Uint8Array(0);
+      folders.push(entry.path);
       continue;
     }
+    if (!owned.has(fileRoom(id))) continue;
     const path = unique(entry.path);
     used.add(path);
     const { doc: file } = await loadStoredDoc(db, fileRoom(id));
-    zippable[path] = new TextEncoder().encode(textOf(file));
+    files.push({ path, text: textOf(file) });
   }
+  return { files, folders };
+}
+
+/** The project as a zip (saved state: it can miss the last ≤ 500 ms of typing). */
+export async function exportProject(
+  db: PrismaClient,
+  projectId: string,
+  userId: string,
+): Promise<{ filename: string; zip: Uint8Array }> {
+  await requireMember(db, projectId, userId);
+  const project = await db.project.findUnique({ where: { id: projectId }, select: { name: true } });
+  if (!project) throw new HttpError(404, "Not found");
+  const { files, folders } = await readProjectFiles(db, projectId);
+  const zippable: Zippable = {};
+  for (const folder of folders) zippable[`${folder}/`] = new Uint8Array(0);
+  for (const file of files) zippable[file.path] = new TextEncoder().encode(file.text);
   const safeName =
     project.name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "project";
   return { filename: `${safeName}.zip`, zip: zipSync(zippable, { level: 6 }) };

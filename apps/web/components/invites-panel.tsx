@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { panelList, primaryButton, smallField } from "@/lib/ui";
 
 type Invite = {
   token: string;
@@ -23,9 +24,7 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-ink">
-        Invite links
-      </h2>
+      <h2 className="font-display text-2xl font-bold tracking-[-0.03em] text-ink">Invite links</h2>
       <form
         className="flex flex-wrap items-end gap-3 text-sm"
         onSubmit={async (e) => {
@@ -50,7 +49,7 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
         <label className="flex flex-col gap-1">
           Role
           <select
-            className="rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
+            className={smallField}
             value={role}
             onChange={(e) => setRole(e.target.value as "EDITOR" | "VIEWER")}
           >
@@ -64,7 +63,7 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
             type="number"
             min={1}
             max={30}
-            className="w-24 rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
+            className={`w-24 ${smallField}`}
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
           />
@@ -75,23 +74,21 @@ export function InvitesPanel({ projectId, invites }: { projectId: string; invite
             type="number"
             min={1}
             max={100}
-            className="w-24 rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
+            className={`w-24 ${smallField}`}
             value={maxUses}
             onChange={(e) => setMaxUses(e.target.value)}
           />
         </label>
-        <button className="rounded-xl bg-ink px-5 py-2 font-semibold text-chalk transition-transform hover:-translate-y-0.5">
-          Create link
-        </button>
+        <button className={primaryButton}>Create link</button>
       </form>
       {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
       {invites.length > 0 && (
-        <ul className="divide-y-2 divide-ink/10 overflow-hidden rounded-2xl border-2 border-ink/10 bg-white/70 text-sm">
+        <ul className={`${panelList} text-sm`}>
           {invites.map((inv) => (
             <li key={inv.token} className="flex items-center justify-between gap-3 px-4 py-2">
               <span className="text-ink-soft">
                 <span
-                  className={`pc-flag mr-2 ${inv.role === "VIEWER" ? "bg-butter text-ink" : "bg-lagoon"}`}
+                  className={`pc-flag mr-2 ${inv.role === "VIEWER" ? "bg-butter text-night" : "bg-lagoon text-on-accent"}`}
                 >
                   {inv.role.toLowerCase()}
                 </span>

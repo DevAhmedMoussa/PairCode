@@ -34,7 +34,7 @@ test("panels resize by dragging and keep their widths after a reload", async ({ 
   await drag(page, "resize-files", 100);
   await expect.poll(() => width(page, "Files")).toBeGreaterThan(files + 80);
 
-  await page.getByRole("button", { name: "▶ Run" }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("run-panel")).toBeVisible();
   const terminal = await width(page, "Run output");
   await drag(page, "resize-terminal", -120); // dragging left makes the terminal wider

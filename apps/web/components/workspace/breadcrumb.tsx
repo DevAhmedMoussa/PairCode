@@ -13,7 +13,7 @@ export function Breadcrumb(props: { controller: WorkspaceController; state: Work
     <nav
       aria-label="File path"
       data-testid="breadcrumb"
-      className="flex h-8 shrink-0 items-center gap-1.5 overflow-hidden border-b border-white/[0.04] px-4 text-xs whitespace-nowrap text-neutral-500"
+      className="flex h-8 shrink-0 items-center gap-1.5 overflow-hidden border-b border-hl/[0.04] px-4 text-xs whitespace-nowrap text-neutral-500"
     >
       {parts.map((part, i) => {
         const last = i === parts.length - 1;

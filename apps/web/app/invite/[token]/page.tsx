@@ -41,12 +41,13 @@ export default async function InvitePage({ params }: Props) {
                 You&rsquo;ll join as{" "}
                 {invite.role === "VIEWER" ? (
                   <>
-                    <span className="pc-flag bg-butter text-ink">viewer</span>: you can watch,
+                    <span className="pc-flag bg-butter text-night">viewer</span>: you can watch,
                     follow and comment.
                   </>
                 ) : (
                   <>
-                    <span className="pc-flag bg-lagoon">editor</span>: you can edit every file.
+                    <span className="pc-flag bg-lagoon text-on-accent">editor</span>: you can edit
+                    every file.
                   </>
                 )}
               </p>

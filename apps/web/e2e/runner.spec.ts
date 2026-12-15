@@ -43,7 +43,7 @@ function markers(page: Page): Promise<string[]> {
 }
 
 async function run(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "▶ Run" }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("run-panel")).toBeVisible();
 }
 

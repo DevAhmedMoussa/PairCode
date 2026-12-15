@@ -1,81 +1,37 @@
 @import "tailwindcss";
 
 /*
- * PairCode's look: two cursors, one file.
- * - Shell pages (landing, dashboard, settings): "Chalk" periwinkle with "Ink".
- * - The workspace: "Night" indigo (scoped with .pc-night, below).
- * - Coral and Lagoon are the two cursor colours, used as the accents everywhere;
- *   Butter is reserved for Run.
+ * PairCode's themes: one set of tokens on <html data-theme>, read by every page and the
+ * workspace, so the whole app always looks the same. The user picks one in Settings (a
+ * cookie, read by the root layout so pages render in it with no flash).
+ *
+ *   dark   (default) Graphite with a Mint accent, macOS-style floating panels.
+ *   bright The same design on light surfaces.
+ *   focus  Ultra-minimal: pure black, no accent, no shadows, glows or rounded cards;
+ *          plain hairline separators show where each area ends. Icons keep their colour.
+ *
+ * Tailwind's neutral and sky scales are re-tinted per theme (neutral-50 is always the
+ * strongest text, neutral-900 the faintest surface; sky is the accent), so components
+ * use ordinary classes and pick up the theme. `hl` is the overlay colour (white on dark,
+ * black on light) for hover tints and hairlines: write `bg-hl/[0.04]`, `border-hl/[0.06]`.
  */
-:root {
-  --chalk: #eeefff;
-  --chalk-2: #e2e4fb;
-  --ink: #1c1a3c;
-  --ink-soft: #5b5880;
-  --coral: #ff5a6e;
-  --coral-ink: #c8243e; /* coral dark enough for small text on chalk */
-  --lagoon: #14b8a6;
-  --butter: #ffd23f;
-  --night: #15132b;
-  --night-2: #1e1b3a;
-  --night-line: #35315e;
-
-  --radius: 0.75rem;
-  --background: var(--chalk);
-  --foreground: var(--ink);
-  --muted: var(--chalk-2);
-  --muted-foreground: var(--ink-soft);
-  --primary: var(--ink);
-  --primary-foreground: var(--chalk);
-  --border: #c9cbef;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-border: var(--border);
-  --color-chalk: var(--chalk);
-  --color-chalk-2: var(--chalk-2);
-  --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-coral: var(--coral);
-  --color-coral-ink: var(--coral-ink);
-  --color-lagoon: var(--lagoon);
-  --color-butter: var(--butter);
-  --color-night: var(--night);
-  --color-night-2: var(--night-2);
-  --color-night-line: var(--night-line);
-  --radius-lg: var(--radius);
-  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-}
-
-:focus-visible {
-  outline: 2px solid var(--coral);
-  outline-offset: 2px;
-}
-
-/*
- * The workspace: "Graphite" with a Mint accent, macOS-style. Panels float as rounded
- * cards on a darker window. Tailwind's neutral and sky scales are re-tinted here, so every
- * workspace component picks up the palette without per-class rewrites.
- */
-.pc-night {
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
   --night: #0e1012; /* the window, between panels */
   --night-2: #17191d; /* a panel (also the editor background) */
   --night-line: #26292e;
-  --lagoon: #5fe0b8; /* mint */
+  --hl: #ffffff;
+  --shade: #000000;
+  --lagoon: #5fe0b8; /* mint: the accent, and the Run button */
+  --on-accent: #08261c; /* text on a mint fill */
+  --on-coral: #ffffff; /* text on a coral fill */
+  --azure: #7aa2f7;
+  --violet: #b4a0f8;
+  --amber: #e5b567;
+  --rose: #f28b9b;
+  --coral: #ff5a6e;
+  --butter: #ffd23f;
   --color-neutral-50: #f6f7f9;
   --color-neutral-100: #eceef1;
   --color-neutral-200: #d8dce1;
@@ -93,32 +49,213 @@ body {
   --color-sky-700: #1b8a68;
   --color-sky-900: #0f3f31;
   --color-sky-950: #0a271f;
-  background: var(--night);
-  color: var(--color-neutral-200);
-  font-family:
+  --wallpaper:
+    radial-gradient(1100px 520px at 0% 0%, rgb(95 224 184 / 0.07), transparent 65%),
+    radial-gradient(900px 620px at 100% 100%, rgb(180 160 248 / 0.07), transparent 65%),
+    radial-gradient(700px 400px at 70% 0%, rgb(122 162 247 / 0.05), transparent 70%);
+  --panel-radius: 12px;
+  --panel-border: rgb(255 255 255 / 0.06);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 12px 32px -20px rgb(0 0 0 / 0.9);
+}
+
+:root[data-theme="bright"] {
+  color-scheme: light;
+  --night: #eceef2;
+  --night-2: #ffffff;
+  --night-line: #dfe2e7;
+  --hl: #000000;
+  --lagoon: #2cc495;
+  --on-accent: #032419;
+  --azure: #3b6fd8;
+  --violet: #7a5ad6;
+  --amber: #b5741c;
+  --rose: #d2425a;
+  --color-neutral-50: #0d0f11;
+  --color-neutral-100: #1a1d21;
+  --color-neutral-200: #2a2e34;
+  --color-neutral-300: #424850;
+  --color-neutral-400: #5f666f;
+  --color-neutral-500: #7c838c;
+  --color-neutral-600: #9ba1a9;
+  --color-neutral-700: #c4c9cf;
+  --color-neutral-800: #e4e7eb;
+  --color-neutral-900: #f1f3f5;
+  --color-sky-300: #0b6b4f;
+  --color-sky-400: #0e8a65;
+  --color-sky-500: #13a477;
+  --color-sky-600: #0f8a64;
+  --color-sky-700: #0b6b4f;
+  --color-sky-900: #cdf1e4;
+  --color-sky-950: #e3f8f0;
+  /* Status colours readable on white. */
+  --color-red-200: #9f1d33;
+  --color-red-300: #b4233c;
+  --color-red-400: #c8243e;
+  --color-red-950: #fde8eb;
+  --color-emerald-300: #0b7a55;
+  --color-emerald-400: #0b7a55;
+  --color-emerald-900: #d6f5e8;
+  --color-amber-300: #94600f;
+  --color-amber-400: #a86c10;
+  --color-amber-900: #fbecd2;
+  --wallpaper:
+    radial-gradient(1100px 520px at 0% 0%, rgb(44 196 149 / 0.1), transparent 65%),
+    radial-gradient(900px 620px at 100% 100%, rgb(122 90 214 / 0.08), transparent 65%);
+  --panel-border: rgb(0 0 0 / 0.08);
+  --panel-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 10px 28px -18px rgb(16 24 40 / 0.25);
+}
+
+:root[data-theme="focus"] {
+  color-scheme: dark;
+  --night: #000000;
+  --night-2: #000000;
+  --night-line: #262626;
+  --hl: #ffffff;
+  --lagoon: #ededed; /* no accent colour: Run is a plain light button */
+  --on-accent: #000000;
+  --coral: #d4d4d4;
+  --on-coral: #000000;
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #ededed;
+  --color-neutral-200: #d4d4d4;
+  --color-neutral-300: #b0b0b0;
+  --color-neutral-400: #8a8a8a;
+  --color-neutral-500: #6b6b6b;
+  --color-neutral-600: #4d4d4d;
+  --color-neutral-700: #333333;
+  --color-neutral-800: #1f1f1f;
+  --color-neutral-900: #141414;
+  --color-sky-300: #e5e5e5;
+  --color-sky-400: #d4d4d4;
+  --color-sky-500: #a3a3a3;
+  --color-sky-600: #8a8a8a;
+  --color-sky-700: #6b6b6b;
+  --color-sky-900: #1a1a1a;
+  --color-sky-950: #0d0d0d;
+  /* Success reads as plain white; errors and warnings keep a muted colour. */
+  --color-emerald-300: #ededed;
+  --color-emerald-400: #ededed;
+  --color-emerald-500: #d4d4d4;
+  --color-emerald-900: #1f1f1f;
+  --wallpaper: none;
+  --panel-radius: 0px;
+  --panel-border: #262626;
+  --panel-shadow: none;
+  /* Square, plain controls. */
+  --radius: 4px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+}
+
+/* The page tokens the shell pages use, derived from the theme. */
+:root {
+  --chalk: var(--night); /* page background */
+  --chalk-2: var(--color-neutral-900); /* a quiet raised surface */
+  --ink: var(--color-neutral-100); /* text */
+  --ink-soft: var(--color-neutral-400); /* secondary text */
+  --coral-ink: var(--rose); /* readable "danger / emphasis" text */
+  --radius: 0.75rem;
+  --background: var(--night);
+  --foreground: var(--ink);
+  --muted: var(--chalk-2);
+  --muted-foreground: var(--ink-soft);
+  --primary: var(--ink);
+  --primary-foreground: var(--night);
+  --border: color-mix(in srgb, var(--hl) 9%, transparent);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-chalk: var(--chalk);
+  --color-chalk-2: var(--chalk-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-coral: var(--coral);
+  --color-coral-ink: var(--coral-ink);
+  --color-lagoon: var(--lagoon);
+  --color-on-accent: var(--on-accent);
+  --color-butter: var(--butter);
+  --color-night: var(--night);
+  --color-night-2: var(--night-2);
+  --color-night-line: var(--night-line);
+  --color-hl: var(--hl);
+  --color-shade: var(--shade);
+  --color-azure: var(--azure);
+  --color-violet: var(--violet);
+  --color-amber: var(--amber);
+  --color-rose: var(--rose);
+  --radius-lg: var(--radius);
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
     var(--font-instrument), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+/* Focus has no display face either: every heading is the plain system font. (Tailwind
+   inlines --font-display, so the next/font variable it reads is what gets replaced.) */
+:root[data-theme="focus"] {
+  --font-bricolage: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  background: var(--wallpaper), var(--night);
+  background-attachment: fixed;
+  color: var(--foreground);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  ::selection {
-    background: color-mix(in srgb, var(--lagoon) 30%, transparent);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--lagoon) 30%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--lagoon) 65%, transparent);
+  outline-offset: 1px;
+}
+
+/* The project page (kept as a hook: it fills the window). */
+.pc-night {
+  color: var(--color-neutral-200);
+}
+
+/* A floating panel (flat and square in Focus). In a layer so utilities can refine it. */
+@layer components {
+  .pc-panel {
+    overflow: hidden;
+    border-radius: var(--panel-radius);
+    border: 1px solid var(--panel-border);
+    background: var(--night-2);
+    box-shadow: var(--panel-shadow);
   }
 }
 
-/* A floating panel: rounded, a hairline edge, a top highlight and a soft drop shadow. */
-.pc-panel {
-  overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid rgb(255 255 255 / 0.06);
-  background: var(--night-2);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.035),
-    0 12px 32px -20px rgb(0 0 0 / 0.9);
+/* Thin scrollbars that only show their thumb. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--hl) 16%, transparent) transparent;
 }
 
-/* Thin, rounded scrollbars that only show their thumb. */
-.pc-night * {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+/* Focus drops decoration: no gradients, glows or blur anywhere. */
+:root[data-theme="focus"] [class*="bg-gradient"] {
+  background-image: none !important;
+}
+:root[data-theme="focus"] [class*="shadow-"] {
+  box-shadow: none !important;
+}
+:root[data-theme="focus"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
 }
 
 /* The cursor-flag motif: a name tag shaped like a collaborator's cursor label. */

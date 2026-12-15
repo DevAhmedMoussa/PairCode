@@ -29,12 +29,12 @@ export default async function DashboardPage() {
         <section className="flex flex-col gap-6" aria-labelledby="projects-heading">
           <h1
             id="projects-heading"
-            className="font-display text-5xl font-extrabold tracking-[-0.045em] text-ink sm:text-6xl"
+            className="font-display text-4xl font-extrabold tracking-[-0.04em] text-ink sm:text-5xl"
           >
             {firstName ? `Hi ${firstName}.` : "Your projects"}
           </h1>
           {projects.length === 0 ? (
-            <div className="rounded-3xl border-2 border-dashed border-ink/25 p-8 text-ink-soft">
+            <div className="rounded-xl border border-dashed border-hl/15 p-8 text-ink-soft">
               <p className="font-display text-2xl font-bold tracking-tight text-ink">
                 Nothing here yet.
               </p>
@@ -49,7 +49,7 @@ export default async function DashboardPage() {
                 <li key={p.id}>
                   <Link
                     href={`/p/${p.id}`}
-                    className="group relative flex h-full flex-col gap-6 overflow-hidden rounded-2xl border-2 border-ink/10 bg-white/70 p-5 pl-6 transition-[transform,border-color,box-shadow] hover:-translate-y-1 hover:border-ink hover:shadow-[5px_5px_0_var(--ink)]"
+                    className="pc-panel group relative flex h-full flex-col gap-6 p-5 pl-6 transition-colors hover:border-hl/20 hover:bg-hl/[0.02]"
                   >
                     {/* Role stripe: coral = you own it, lagoon = you edit, butter = you watch. */}
                     <span
@@ -65,7 +65,7 @@ export default async function DashboardPage() {
                         className="pc-flag"
                         style={{
                           backgroundColor: ROLE_COLOR[p.role],
-                          color: p.role === "VIEWER" ? "var(--ink)" : "white",
+                          color: p.role === "OWNER" ? "var(--on-coral)" : "var(--on-accent)",
                         }}
                       >
                         {ROLE_LABEL[p.role]}

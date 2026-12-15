@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Role } from "@paircode/protocol";
 import { compileTypeScript, setupMonaco } from "@/lib/monaco/setup";
 import { runnableFor } from "@/lib/runner/languages";
 import { watchPythonDiagnostics } from "@/lib/runner/python-diagnostics";
 import { RunController } from "@/lib/runner/run-controller";
 import { acquireSandbox } from "@/lib/runner/shared-sandbox";
+import { GithubController } from "@/lib/collab/github-controller";
 import { WorkspaceController, type WorkspaceState } from "@/lib/collab/workspace-controller";
 import { DiffView } from "./diff-view";
 import { FileTree } from "./file-tree";
+import { GithubPanel } from "./github-panel";
+import { GithubMark, Icon } from "./icons";
 import { Notices } from "./notices";
 import { PresenceBar } from "./presence-bar";
 import { PanelButtons, ReviewPanel, useReview } from "./review-panel";
@@ -61,8 +64,9 @@ function Review(props: {
           href={`/api/projects/${controller.projectId}/export`}
           download
           title="Download the project as a zip (saved state)"
-          className="shrink-0 rounded-lg px-2.5 py-1 text-neutral-400 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.05] hover:text-neutral-100"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-neutral-400 ring-1 ring-hl/[0.06] transition-colors hover:bg-hl/[0.05] hover:text-neutral-100"
         >
+          <Icon name="download" size={13} className="text-azure" />
           Export
         </a>
       </>
@@ -133,8 +137,72 @@ function runActive(controller: WorkspaceController, run: RunController): void {
   if (fileId && path && text != null) void run.run({ fileId, path, text });
 }
 
+type View = "files" | "github";
+
+/** The icon rail on the far left: what the left panel shows, plus project settings. */
+function ActivityRail(props: {
+  view: View;
+  onView: (view: View) => void;
+  projectId: string;
+  repoLinked: boolean;
+}) {
+  const item = (view: View, label: string, icon: ReactNode, tint: string) => {
+    const active = props.view === view;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        title={label}
+        data-testid={`rail-${view}`}
+        onClick={() => props.onView(view)}
+        className={`relative grid h-9 w-9 place-items-center rounded-xl transition-colors ${
+          active
+            ? `${tint} bg-hl/[0.07] ring-1 ring-hl/[0.08]`
+            : "text-neutral-500 hover:bg-hl/[0.04] hover:text-neutral-200"
+        }`}
+      >
+        {active && (
+          <span
+            aria-hidden
+            className="absolute top-2 -left-2 h-5 w-[3px] rounded-full bg-current"
+          />
+        )}
+        {icon}
+      </button>
+    );
+  };
+  return (
+    <nav aria-label="Views" className="flex w-11 shrink-0 flex-col items-center gap-1.5 pt-1 pb-2">
+      {item("files", "Explorer", <Icon name="files" size={18} />, "text-sky-400")}
+      {item(
+        "github",
+        "GitHub",
+        <>
+          <GithubMark size={17} />
+          {props.repoLinked && (
+            <span
+              aria-hidden
+              className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-violet ring-2 ring-night"
+            />
+          )}
+        </>,
+        "text-violet",
+      )}
+      <a
+        href={`/p/${props.projectId}/settings`}
+        aria-label="Project settings"
+        title="Project settings"
+        className="mt-auto grid h-9 w-9 place-items-center rounded-xl text-neutral-500 transition-colors hover:bg-hl/[0.04] hover:text-neutral-200"
+      >
+        <Icon name="settings" size={18} />
+      </a>
+    </nav>
+  );
+}
+
 /** The project page: file tree, tabs, editor, presence and follow mode. */
-export default function Workspace(props: { projectId: string; role: Role }) {
+export default function Workspace(props: { projectId: string; role: Role; projectName?: string }) {
   const { projectId, role } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [controller, setController] = useState<WorkspaceController | null>(null);
@@ -142,13 +210,40 @@ export default function Workspace(props: { projectId: string; role: Role }) {
   const state = useWorkspace(controller);
   const readOnly = role === "VIEWER";
   const [sizes, setSize] = usePanelSizes();
+  const github = useMemo(
+    () => (controller ? new GithubController(projectId, controller) : null),
+    [controller, projectId],
+  );
+  const githubState = useSyncExternalStore(
+    github ? github.subscribe : noSubscribe,
+    () => github?.getState() ?? null,
+    () => null,
+  );
+  useEffect(() => {
+    void github?.refresh(); // for the rail's "repository connected" dot
+  }, [github]);
+  // Back from GitHub's consent page: open the GitHub view and say how it went.
+  const [view, setView] = useState<View>(() =>
+    new URLSearchParams(window.location.search).has("github") ? "github" : "files",
+  );
+  useEffect(() => {
+    if (!controller) return;
+    const url = new URL(window.location.href);
+    const outcome = url.searchParams.get("github");
+    if (!outcome) return;
+    url.searchParams.delete("github");
+    window.history.replaceState(null, "", url);
+    if (outcome === "connected") controller.showToast("GitHub connected");
+    else if (outcome === "denied") controller.showToast("GitHub access wasn't granted");
+    else controller.showToast("Couldn't connect GitHub. Try again.");
+  }, [controller]);
   const windowWidth = useWindowWidth();
   // Clamp at render too: a saved layout from a wider screen must not squeeze the editor.
   const filesMax = Math.min(LIMITS.files.max, windowWidth * 0.4);
   const filesWidth = clamp(sizes.files, LIMITS.files.min, filesMax);
   const terminalMax = Math.min(
     LIMITS.terminal.max,
-    windowWidth - filesWidth - LIMITS.editorMin - 48,
+    windowWidth - filesWidth - LIMITS.editorMin - 92, // 44 px rail + gaps
   );
   const terminalWidth = clamp(sizes.terminal, LIMITS.terminal.min, terminalMax);
 
@@ -180,15 +275,24 @@ export default function Workspace(props: { projectId: string; role: Role }) {
   }, [projectId, readOnly]);
 
   return (
-    <div className="flex h-full flex-col bg-night text-neutral-200">
-      <div className="flex min-h-0 flex-1 px-2 pt-2">
+    <div className="flex h-full flex-col text-neutral-200">
+      <div className="flex min-h-0 flex-1 pt-2 pr-2">
+        <ActivityRail
+          view={view}
+          onView={setView}
+          projectId={projectId}
+          repoLinked={Boolean(githubState?.status?.repo)}
+        />
         <aside
           className="pc-panel flex shrink-0 flex-col"
           style={{ width: filesWidth }}
           aria-label="Files"
         >
-          {controller && state && (
+          {controller && state && view === "files" && (
             <FileTree controller={controller} state={state} readOnly={readOnly} />
+          )}
+          {github && view === "github" && (
+            <GithubPanel github={github} projectName={props.projectName ?? "project"} />
           )}
         </aside>
         <Resizer
@@ -243,7 +347,13 @@ export default function Workspace(props: { projectId: string; role: Role }) {
           <Review controller={controller} state={state} role={role} slot="panel" />
         )}
       </div>
-      {controller && state && <StatusBar controller={controller} state={state} />}
+      {controller && state && (
+        <StatusBar
+          controller={controller}
+          state={state}
+          branch={githubState?.status?.repo?.branch ?? null}
+        />
+      )}
       {controller && state && <Notices controller={controller} state={state} />}
     </div>
   );

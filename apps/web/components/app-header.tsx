@@ -2,27 +2,20 @@ import type { ReactNode } from "react";
 import { CursorFlag, Logo } from "./brand";
 import { SignOutButton } from "./sign-out-button";
 
-/** Top bar: wordmark, breadcrumbs (children), and you, as your cursor flag. */
+/** Top bar on every signed-in page: wordmark, breadcrumbs (children), and you. */
 export function AppHeader({
   name,
   color,
-  tone = "chalk",
   children,
 }: {
   name: string | null | undefined;
   color: string;
-  tone?: "chalk" | "night";
   children?: ReactNode;
 }) {
-  const night = tone === "night";
   return (
-    <header
-      className={`flex h-14 shrink-0 items-center justify-between gap-4 px-5 ${
-        night ? "bg-night text-neutral-200" : "text-ink"
-      }`}
-    >
+    <header className="flex h-14 shrink-0 items-center justify-between gap-4 px-5 text-ink">
       <nav className="flex min-w-0 items-center gap-3 text-sm" aria-label="Breadcrumb">
-        <Logo tone={night ? "chalk" : "ink"} />
+        <Logo />
         {children}
       </nav>
       <div className="flex shrink-0 items-center gap-4 text-sm">

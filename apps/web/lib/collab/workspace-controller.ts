@@ -16,6 +16,7 @@ import {
   type Presence,
 } from "@paircode/editor";
 import { describeUpload, planUpload, type UploadSkip, type UploadSource } from "../upload-plan";
+import { currentTheme } from "@/lib/theme";
 import { ProjectConnection, type Status } from "./project-connection";
 import { ReviewController } from "./review-controller";
 
@@ -36,7 +37,7 @@ export type WorkspaceState = {
   summon: ServerBroadcast | null;
   blocked: string | null;
   /** Files from the user's computer being added (progress for the file tree). */
-  uploading: { done: number; total: number } | null;
+  uploading: { done: number; total: number; label: string } | null;
   now: number;
 };
 
@@ -44,6 +45,12 @@ const SUMMON_TIMEOUT_MS = 20_000;
 /** File ids registered per request, and file rooms written to at the same time. */
 const UPLOAD_BATCH = 200;
 const UPLOAD_PARALLEL = 4;
+
+/** "a/b/c.ts" → ["a", "a/b"]. */
+function parentsOf(path: string): string[] {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
 const TOAST_MS = 6_000;
 
 function randomId(): string {
@@ -101,7 +108,7 @@ export class WorkspaceController {
     this.files = this.conn.project.doc.getMap(FILES_MAP);
     this.editor = monaco.editor.create(container, {
       model: null,
-      theme: "paircode-night", // defined in lib/monaco/setup.ts
+      theme: `paircode-${currentTheme()}`, // defined in lib/monaco/setup.ts
       automaticLayout: true,
       minimap: { enabled: false },
       fontSize: 14,
@@ -297,7 +304,7 @@ export class WorkspaceController {
     alreadySkipped: UploadSkip[] = [],
   ): Promise<string> {
     if (this.readOnly) return "Viewers can't change files";
-    if (this.state.uploading) return "An upload is already running";
+    if (this.state.uploading) return "Another transfer is already running";
     const plan = planUpload(this.state.entries, dir, sources);
     const skipped = [...alreadySkipped, ...plan.skipped];
     if (plan.files.length === 0) {
@@ -305,61 +312,151 @@ export class WorkspaceController {
       this.showToast(text);
       return text;
     }
-    this.set({ uploading: { done: 0, total: plan.files.length } });
-    const written: Array<{ id: string; path: string }> = [];
+    this.set({ uploading: { done: 0, total: plan.files.length, label: "Uploading" } });
+    let written: Array<{ id: string; path: string }>;
     try {
-      const ids: string[] = [];
-      for (let i = 0; i < plan.files.length; i += UPLOAD_BATCH) {
-        const count = Math.min(UPLOAD_BATCH, plan.files.length - i);
-        const res = await fetch(`/api/projects/${this.projectId}/files`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ count }),
-        });
-        if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(body.error ?? "Could not add the files");
-        }
-        ids.push(...((await res.json()) as { fileIds: string[] }).fileIds);
-      }
-      let next = 0;
-      const worker = async () => {
-        while (next < plan.files.length) {
-          const i = next++;
-          const file = plan.files[i];
-          const id = ids[i];
-          if (!file || !id) continue;
-          if (await this.conn.writeNewFile(id, file.text)) written.push({ id, path: file.path });
-          else skipped.push({ path: file.path, reason: "the server didn't answer" });
-          const uploading = this.state.uploading;
-          if (uploading) this.set({ uploading: { ...uploading, done: uploading.done + 1 } });
-        }
-      };
-      await Promise.all(Array.from({ length: UPLOAD_PARALLEL }, worker));
+      const ids = await this.registerFiles(plan.files.length);
+      const result = await this.runWrites(
+        plan.files.map((f, i) => ({ id: ids[i] ?? "", path: f.path, text: f.text, mode: "new" })),
+      );
+      written = result.written;
+      skipped.push(...result.failed.map((path) => ({ path, reason: "the server didn't answer" })));
     } catch (error) {
       this.set({ uploading: null });
       const text = error instanceof Error ? error.message : "Could not add the files";
       this.showToast(text);
       return text;
     }
-    const by = this.state.selfUserId ?? "";
-    const now = Date.now();
-    const needed = new Set(written.map((w) => w.path));
-    this.conn.project.doc.transact(() => {
-      for (const folder of plan.folders) {
-        if (![...needed].some((p) => p.startsWith(`${folder}/`))) continue;
-        this.files.set(randomId(), { path: folder, isDir: true, createdBy: by, createdAt: now });
-      }
-      for (const w of written) {
-        this.files.set(w.id, { path: w.path, isDir: false, createdBy: by, createdAt: now });
-      }
-    });
+    this.addToTree(written, plan.folders);
     this.set({ uploading: null });
     const first = [...written].sort((a, b) => a.path.localeCompare(b.path))[0];
     if (first && written.length === 1) this.activate(first.id);
     const text = describeUpload(written.length, skipped);
     this.showToast(text);
     return text;
+  }
+
+  /**
+   * Applies files pulled from GitHub to the live project: existing files get a minimal
+   * diff (open tabs update in place for everyone), new files are created as an upload is,
+   * and files deleted on GitHub are removed. Throws if anything couldn't be written, so
+   * the pull isn't confirmed and the next pull tries again.
+   */
+  async applyRemote(
+    files: Array<{ path: string; text: string }>,
+    deleted: string[],
+  ): Promise<{ updated: number; created: number; removed: number }> {
+    if (this.readOnly) throw new Error("Viewers can't change files");
+    if (this.state.uploading) throw new Error("Another transfer is already running");
+    const byPath = new Map<string, string>();
+    const dirs = new Set<string>();
+    for (const [id, e] of this.state.entries) {
+      if (e.isDir) dirs.add(e.path);
+      else byPath.set(e.path, id);
+    }
+    // Every pulled file is written; for an unchanged one the diff is a no-op.
+    const changes = files;
+    const toCreate = changes.filter((f) => !byPath.has(f.path));
+    const toUpdate = changes.filter((f) => byPath.has(f.path));
+    for (const f of toCreate) {
+      // A remote file can't land where the project has a folder (or under a file).
+      if (dirs.has(f.path) || parentsOf(f.path).some((p) => byPath.has(p))) {
+        throw new Error(`"${f.path}" clashes with a folder or file in the project`);
+      }
+    }
+    this.set({ uploading: { done: 0, total: changes.length, label: "Pulling" } });
+    try {
+      const ids = toCreate.length ? await this.registerFiles(toCreate.length) : [];
+      const jobs = [
+        ...toUpdate.map((f) => ({
+          id: byPath.get(f.path) ?? "",
+          path: f.path,
+          text: f.text,
+          mode: "replace" as const,
+        })),
+        ...toCreate.map((f, i) => ({
+          id: ids[i] ?? "",
+          path: f.path,
+          text: f.text,
+          mode: "new" as const,
+        })),
+      ];
+      const { written, failed } = await this.runWrites(jobs);
+      if (failed.length) throw new Error(`Couldn't write ${failed.length} file(s); pull again`);
+      const createdIds = new Set(ids);
+      const folders = [...new Set(toCreate.flatMap((f) => parentsOf(f.path)))]
+        .filter((d) => !dirs.has(d))
+        .sort();
+      this.addToTree(
+        written.filter((w) => createdIds.has(w.id)),
+        folders,
+      );
+      const removeIds = deleted.map((p) => byPath.get(p)).filter((id): id is string => !!id);
+      if (removeIds.length) {
+        this.conn.project.doc.transact(() => {
+          for (const id of removeIds) this.files.delete(id);
+        });
+      }
+      return { updated: toUpdate.length, created: toCreate.length, removed: removeIds.length };
+    } finally {
+      this.set({ uploading: null });
+    }
+  }
+
+  /** Registers `count` new file documents (in batches) and returns their ids. */
+  private async registerFiles(count: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i += UPLOAD_BATCH) {
+      const n = Math.min(UPLOAD_BATCH, count - i);
+      const res = await fetch(`/api/projects/${this.projectId}/files`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ count: n }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Could not add the files");
+      }
+      ids.push(...((await res.json()) as { fileIds: string[] }).fileIds);
+    }
+    return ids;
+  }
+
+  /** Writes file texts through their sync rooms, a few at a time, counting progress. */
+  private async runWrites(
+    jobs: Array<{ id: string; path: string; text: string; mode: "new" | "replace" }>,
+  ): Promise<{ written: Array<{ id: string; path: string }>; failed: string[] }> {
+    const written: Array<{ id: string; path: string }> = [];
+    const failed: string[] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < jobs.length) {
+        const job = jobs[next++];
+        if (!job?.id) continue;
+        if (await this.conn.writeFile(job.id, job.text, job.mode)) written.push(job);
+        else failed.push(job.path);
+        const progress = this.state.uploading;
+        if (progress) this.set({ uploading: { ...progress, done: progress.done + 1 } });
+      }
+    };
+    await Promise.all(Array.from({ length: UPLOAD_PARALLEL }, worker));
+    return { written, failed };
+  }
+
+  /** Adds new files (and the folders they need) to the tree in one transaction. */
+  private addToTree(written: Array<{ id: string; path: string }>, folders: string[]): void {
+    if (written.length === 0) return;
+    const by = this.state.selfUserId ?? "";
+    const now = Date.now();
+    this.conn.project.doc.transact(() => {
+      for (const folder of folders) {
+        if (!written.some((w) => w.path.startsWith(`${folder}/`))) continue;
+        this.files.set(randomId(), { path: folder, isDir: true, createdBy: by, createdAt: now });
+      }
+      for (const w of written) {
+        this.files.set(w.id, { path: w.path, isDir: false, createdBy: by, createdAt: now });
+      }
+    });
   }
 
   suggestName(dir: string, isDir: boolean): string {

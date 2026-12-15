@@ -9,7 +9,7 @@ export function AcceptInviteButton({ token }: { token: string }) {
   return (
     <div className="flex flex-col gap-2">
       <button
-        className="rounded-xl bg-ink px-5 py-2.5 text-[15px] font-semibold text-chalk shadow-[4px_4px_0_var(--lagoon)] transition-transform hover:-translate-y-0.5"
+        className="rounded-lg bg-lagoon px-5 py-2.5 text-[15px] font-semibold text-on-accent transition hover:brightness-110"
         onClick={async () => {
           const res = await fetch(`/api/invites/${token}/accept`, { method: "POST" });
           const body = (await res.json()) as { projectId?: string; error?: string };

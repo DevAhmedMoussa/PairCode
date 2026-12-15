@@ -62,7 +62,7 @@ export function ImportProjectForm() {
       </form>
       {error && <p className="text-sm font-medium text-coral-ink">{error}</p>}
       {report?.projectId && (
-        <div className="rounded-xl border-2 border-ink/15 bg-white/60 p-4 text-sm" role="status">
+        <div className="rounded-lg border border-hl/10 bg-hl/[0.03] p-4 text-sm" role="status">
           <p>
             Imported {report.imported} files. Skipped {report.skippedCount}:
           </p>

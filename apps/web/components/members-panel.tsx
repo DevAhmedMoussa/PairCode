@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { panelList, smallField } from "@/lib/ui";
 
 type Member = {
   role: "OWNER" | "EDITOR" | "VIEWER";
@@ -33,8 +34,8 @@ export function MembersPanel(props: {
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-ink">Members</h2>
-      <ul className="divide-y-2 divide-ink/10 overflow-hidden rounded-2xl border-2 border-ink/10 bg-white/70">
+      <h2 className="font-display text-2xl font-bold tracking-[-0.03em] text-ink">Members</h2>
+      <ul className={panelList}>
         {props.members.map(({ role, user }) => {
           const self = user.id === props.currentUserId;
           return (
@@ -51,7 +52,7 @@ export function MembersPanel(props: {
                 {props.isOwner && role !== "OWNER" ? (
                   <select
                     aria-label={`Role for ${user.name}`}
-                    className="rounded-lg border-2 border-ink/15 bg-white/70 px-2.5 py-1.5 text-ink focus:border-ink focus:outline-none"
+                    className={smallField}
                     value={role}
                     onChange={async (e) => {
                       if (await call("PATCH", user.id, { role: e.target.value })) router.refresh();

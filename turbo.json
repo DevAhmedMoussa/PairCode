@@ -31,6 +31,7 @@
         "NEXT_PUBLIC_*",
         "REDIS_URL",
         "S3_*",
+        "GITHUB_*",
         "APP_ORIGIN"
       ]
     }

@@ -30,11 +30,12 @@ export function StartPanel({ initial = "new" }: { initial?: Mode }) {
   const [mode, setMode] = useState<Mode>(initial);
   const current = MODES.find((m) => m.id === mode) ?? MODES[0];
   return (
-    <section
-      aria-label="Start a project"
-      className="rounded-3xl border-2 border-ink bg-white/80 p-5 shadow-[6px_6px_0_var(--ink)] sm:p-6"
-    >
-      <div role="tablist" aria-label="How to start" className="mb-4 flex flex-wrap gap-1.5">
+    <section aria-label="Start a project" className="pc-panel p-5 sm:p-6">
+      <div
+        role="tablist"
+        aria-label="How to start"
+        className="mb-4 flex flex-wrap gap-1 rounded-lg bg-hl/[0.04] p-1"
+      >
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -42,8 +43,10 @@ export function StartPanel({ initial = "new" }: { initial?: Mode }) {
             type="button"
             aria-selected={mode === m.id}
             onClick={() => setMode(m.id)}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-              mode === m.id ? "bg-ink text-chalk" : "text-ink-soft hover:bg-chalk-2 hover:text-ink"
+            className={`flex-1 rounded-md px-2 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+              mode === m.id
+                ? "bg-night-2 text-ink shadow-sm ring-1 ring-hl/[0.08]"
+                : "text-ink-soft hover:text-ink"
             }`}
           >
             {m.label}

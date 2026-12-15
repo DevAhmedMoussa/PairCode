@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { restoreText } from "@paircode/editor";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { WebsocketProvider } from "y-websocket";
@@ -214,6 +215,20 @@ export class ProjectConnection {
    * it is sent again the next time anyone in this browser opens the file.
    */
   async writeNewFile(fileId: string, text: string, timeoutMs = 20_000): Promise<boolean> {
+    return this.writeFile(fileId, text, "new", timeoutMs);
+  }
+
+  /**
+   * Like writeNewFile, for "new" (fill an empty file) or "replace" (make an existing file's
+   * text equal `text` with a minimal diff, as a version restore does, so unchanged parts
+   * keep their identity and anyone typing elsewhere in the file merges normally).
+   */
+  async writeFile(
+    fileId: string,
+    text: string,
+    mode: "new" | "replace",
+    timeoutMs = 20_000,
+  ): Promise<boolean> {
     const conn = this.openFile(fileId);
     const { provider } = conn;
     try {
@@ -231,7 +246,8 @@ export class ProjectConnection {
         }));
       if (!synced || this.destroyed) return false;
       const content = conn.doc.getText("content");
-      if (content.length === 0 && text) content.insert(0, text);
+      if (mode === "replace") restoreText(content, text, null);
+      else if (content.length === 0 && text) content.insert(0, text);
       const deadline = Date.now() + timeoutMs;
       while (provider.ws && provider.ws.bufferedAmount > 0) {
         if (Date.now() > deadline) return false;

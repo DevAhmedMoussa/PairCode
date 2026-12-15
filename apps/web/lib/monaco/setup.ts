@@ -22,10 +22,14 @@ import {
   typescriptDefaults,
 } from "monaco-editor/languages/features/typescript/register.js";
 
+import { THEME_EVENT, currentTheme } from "@/lib/theme";
+
 let configured = false;
 
-/** The workspace's Monaco theme ("Night", see app/globals.css). */
-export const EDITOR_THEME = "paircode-night";
+/** The Monaco theme matching the app's theme (app/globals.css, lib/theme.ts). */
+export function editorTheme(): string {
+  return `paircode-${currentTheme()}`;
+}
 
 export function setupMonaco(): typeof monaco {
   if (!configured) {
@@ -49,7 +53,7 @@ export function setupMonaco(): typeof monaco {
       lib: ["lib.esnext.d.ts", "lib.webworker.d.ts"],
       strict: true,
     };
-    monaco.editor.defineTheme(EDITOR_THEME, {
+    monaco.editor.defineTheme("paircode-dark", {
       base: "vs-dark",
       inherit: true,
       rules: [
@@ -95,6 +99,97 @@ export function setupMonaco(): typeof monaco {
         "diffEditor.removedTextBackground": "#ff6b7a2e",
       },
     });
+    monaco.editor.defineTheme("paircode-bright", {
+      base: "vs",
+      inherit: true,
+      rules: [
+        { token: "comment", foreground: "8a919a", fontStyle: "italic" },
+        { token: "keyword", foreground: "7a3fc4" },
+        { token: "string", foreground: "2f7d32" },
+        { token: "number", foreground: "b5551c" },
+        { token: "type", foreground: "0d7f73" },
+        { token: "identifier.function", foreground: "2a5bc7" },
+        { token: "tag", foreground: "2a5bc7" },
+        { token: "annotation", foreground: "b5551c" },
+        { token: "delimiter", foreground: "5f666f" },
+      ],
+      colors: {
+        "editor.background": "#ffffff",
+        "editor.foreground": "#1a1d21",
+        "editor.lineHighlightBackground": "#f4f6f8",
+        "editor.lineHighlightBorder": "#00000000",
+        "editor.selectionBackground": "#2cc49533",
+        "editor.inactiveSelectionBackground": "#2cc4951a",
+        "editorCursor.foreground": "#0e8a65",
+        "editorLineNumber.foreground": "#b4bac1",
+        "editorLineNumber.activeForeground": "#424850",
+        "editorIndentGuide.background1": "#eceef1",
+        "editorIndentGuide.activeBackground1": "#c4c9cf",
+        "editorGutter.background": "#ffffff",
+        "editorWidget.background": "#ffffff",
+        "editorWidget.border": "#dfe2e7",
+        "editorSuggestWidget.background": "#ffffff",
+        "editorSuggestWidget.border": "#dfe2e7",
+        "editorSuggestWidget.selectedBackground": "#eef1f4",
+        "editorError.foreground": "#c8243e",
+        "editorWarning.foreground": "#b5741c",
+        "scrollbarSlider.background": "#0000001a",
+        "scrollbarSlider.hoverBackground": "#0000002a",
+        "scrollbar.shadow": "#00000000",
+        "diffEditor.insertedTextBackground": "#2cc49526",
+        "diffEditor.removedTextBackground": "#d2425a22",
+      },
+    });
+    // Focus: black, white and greys. Syntax is told apart by weight and shade only.
+    monaco.editor.defineTheme("paircode-focus", {
+      base: "vs-dark",
+      inherit: false,
+      rules: [
+        { token: "", foreground: "d4d4d4" },
+        { token: "comment", foreground: "6b6b6b", fontStyle: "italic" },
+        { token: "keyword", foreground: "ffffff", fontStyle: "bold" },
+        { token: "string", foreground: "a3a3a3" },
+        { token: "number", foreground: "b0b0b0" },
+        { token: "type", foreground: "ededed" },
+        { token: "delimiter", foreground: "8a8a8a" },
+      ],
+      colors: {
+        "editor.background": "#000000",
+        "editor.foreground": "#d4d4d4",
+        "editor.lineHighlightBackground": "#0d0d0d",
+        "editor.lineHighlightBorder": "#00000000",
+        "editor.selectionBackground": "#ffffff2e",
+        "editor.inactiveSelectionBackground": "#ffffff17",
+        "editorCursor.foreground": "#ffffff",
+        "editorLineNumber.foreground": "#3d3d3d",
+        "editorLineNumber.activeForeground": "#a3a3a3",
+        "editorIndentGuide.background1": "#1a1a1a",
+        "editorIndentGuide.activeBackground1": "#333333",
+        "editorGutter.background": "#000000",
+        "editorWidget.background": "#0a0a0a",
+        "editorWidget.border": "#262626",
+        "editorSuggestWidget.background": "#0a0a0a",
+        "editorSuggestWidget.border": "#262626",
+        "editorSuggestWidget.selectedBackground": "#1f1f1f",
+        "editorBracketHighlight.foreground1": "#b0b0b0",
+        "editorBracketHighlight.foreground2": "#b0b0b0",
+        "editorBracketHighlight.foreground3": "#b0b0b0",
+        "editorBracketHighlight.foreground4": "#b0b0b0",
+        "editorBracketHighlight.foreground5": "#b0b0b0",
+        "editorBracketHighlight.foreground6": "#b0b0b0",
+        "editorBracketMatch.background": "#ffffff14",
+        "editorBracketMatch.border": "#ffffff40",
+        "editorError.foreground": "#f28b9b",
+        "editorWarning.foreground": "#e5b567",
+        "scrollbarSlider.background": "#ffffff1a",
+        "scrollbarSlider.hoverBackground": "#ffffff2a",
+        "scrollbar.shadow": "#00000000",
+        "diffEditor.insertedTextBackground": "#ffffff1f",
+        "diffEditor.removedTextBackground": "#ffffff0d",
+      },
+    });
+    // Settings can switch the theme while the editor is open.
+    window.addEventListener(THEME_EVENT, () => monaco.editor.setTheme(editorTheme()));
     // The editor font comes from next/font; re-measure once it has loaded.
     void document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
     typescriptDefaults.setCompilerOptions(compilerOptions);

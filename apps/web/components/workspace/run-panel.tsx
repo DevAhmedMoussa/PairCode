@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Icon } from "./icons";
 import type { RunController, RunState } from "@/lib/runner/run-controller";
 import type { RunResult } from "@/lib/runner/sandbox-client";
 
@@ -34,9 +35,14 @@ export function RunButton(props: {
           ? "Python, JavaScript and TypeScript files can run"
           : "Run this file in a sandbox in your browser (Ctrl+Shift+Enter)"
       }
-      className="shrink-0 rounded-lg bg-lagoon px-3.5 py-1 font-semibold text-[#08261c] shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_14px_-6px_var(--lagoon)] transition hover:brightness-110 active:brightness-95 disabled:bg-neutral-800 disabled:text-neutral-500 disabled:shadow-none"
+      className="shrink-0 rounded-lg bg-lagoon px-3.5 py-1 font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_14px_-6px_var(--lagoon)] transition hover:brightness-110 active:brightness-95 disabled:bg-neutral-800 disabled:text-neutral-500 disabled:shadow-none"
     >
-      ▶ Run
+      <span className="flex items-center gap-1.5">
+        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden>
+          <path d="M4.5 2.75v10.5L13 8z" fill="currentColor" />
+        </svg>
+        Run
+      </span>
     </button>
   );
 }
@@ -84,10 +90,10 @@ export function RunPanel(props: { run: RunController; state: RunState; width: nu
       aria-label="Run output"
       data-testid="run-panel"
     >
-      <header className="flex h-11 items-center gap-2 border-b border-white/[0.06] px-3 text-xs">
-        <span className="flex items-center gap-1.5 font-medium text-neutral-100">
-          <span aria-hidden className="font-mono text-sky-400">
-            ❯_
+      <header className="flex h-11 items-center gap-2 border-b border-hl/[0.06] px-3 text-xs">
+        <span className="flex items-center gap-2 font-medium text-neutral-100">
+          <span className="grid h-5 w-5 place-items-center rounded-md bg-amber/15 text-amber">
+            <Icon name="terminal" size={12} />
           </span>
           Terminal
         </span>
@@ -108,7 +114,7 @@ export function RunPanel(props: { run: RunController; state: RunState; width: nu
           ✕
         </button>
       </header>
-      <div className="flex items-center gap-2 border-b border-white/[0.04] px-3 py-1.5 text-[11px]">
+      <div className="flex items-center gap-2 border-b border-hl/[0.04] px-3 py-1.5 text-[11px]">
         <span
           className="shrink-0 whitespace-nowrap text-neutral-600"
           title="Code runs in an isolated sandbox in your browser, never on the server. Only you see this output."

@@ -14,7 +14,7 @@ export function SignInButtons({ redirectTo = "/dashboard" }: { redirectTo?: stri
     <div className="flex flex-col gap-4">
       <form action={signInWithGitHub}>
         <input type="hidden" name="redirectTo" value={redirectTo} />
-        <button className="group inline-flex items-center gap-3 rounded-full bg-ink py-3 pr-6 pl-5 text-base font-semibold text-chalk shadow-[4px_4px_0_var(--coral)] transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--coral)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_var(--coral)]">
+        <button className="group inline-flex items-center gap-3 rounded-xl bg-ink py-3 pr-6 pl-5 text-base font-semibold text-chalk transition hover:opacity-90">
           <GitHubMark />
           Sign in with GitHub
         </button>

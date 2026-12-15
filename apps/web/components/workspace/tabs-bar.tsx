@@ -11,7 +11,7 @@ export function TabsBar(props: { controller: WorkspaceController; state: Workspa
   return (
     <div
       role="tablist"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] px-2 py-1.5 text-xs"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-hl/[0.06] px-2 py-1.5 text-xs"
     >
       {state.tabs.map((id) => {
         const path = controller.pathOf(id) ?? "";
@@ -29,8 +29,8 @@ export function TabsBar(props: { controller: WorkspaceController; state: Workspa
             title={path}
             className={`group flex h-7 shrink-0 items-center gap-1.5 rounded-lg pr-1 pl-2.5 transition-colors ${
               active
-                ? "bg-white/[0.07] text-neutral-50 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]"
-                : "bg-white/[0.025] text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"
+                ? "bg-hl/[0.07] text-neutral-50 ring-1 ring-hl/[0.07] ring-inset"
+                : "bg-hl/[0.025] text-neutral-400 hover:bg-hl/[0.05] hover:text-neutral-200"
             }`}
           >
             <FileIcon path={path} />

@@ -23,7 +23,7 @@ export function Notices(props: { controller: WorkspaceController; state: Workspa
           <button
             type="button"
             onClick={() => controller.answerSummon(true)}
-            className="rounded bg-sky-600 px-2.5 py-1 text-white hover:bg-sky-500"
+            className="rounded bg-lagoon px-2.5 py-1 font-medium text-on-accent hover:brightness-110"
           >
             Accept
           </button>

@@ -34,6 +34,13 @@ export function extensionOf(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }
 
+/** The file type's mark colour (for small dots), or null for unknown types. */
+export function markColor(path: string): string | null {
+  const mark = MARKS[extensionOf(path)];
+  if (!mark) return null;
+  return mark.bg === "#3a3f46" ? mark.fg : mark.bg;
+}
+
 export function FileIcon({ path }: { path: string }) {
   const mark = MARKS[extensionOf(path)];
   if (!mark) {

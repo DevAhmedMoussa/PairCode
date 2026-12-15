@@ -36,6 +36,7 @@ model User {
   comments  Comment[]
   chat      ChatMessage[]
   versions  DocSnapshot[]
+  github    GithubAccess?
 }
 
 model Project {
@@ -49,6 +50,7 @@ model Project {
   documents Document[]
   comments  Comment[]
   chat      ChatMessage[]
+  repo      ProjectRepo?
 
   @@index([ownerId])
 }
@@ -155,4 +157,36 @@ model ChatMessage {
 
   @@index([projectId, id])
   @@index([authorId, createdAt])
+}
+
+/// A user's GitHub write access ("Connect GitHub", ADR 0009). Separate from sign-in, which
+/// only reads the profile. The OAuth token is sealed with AES-256-GCM (lib/server/secret-box).
+model GithubAccess {
+  userId       String   @id
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  githubUserId Int
+  login        String
+  sealedToken  String
+  scopes       String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// The GitHub repository a project pushes to and pulls from (ADR 0009).
+model ProjectRepo {
+  projectId     String    @id
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  owner         String
+  name          String
+  branch        String
+  connectedById String
+  /// The commit the project last matched (after a push or a confirmed pull).
+  syncedSha     String?
+  /// Text paths shared with the repo at that commit: the only files a push may delete.
+  syncedPaths   String[]  @default([])
+  syncedAt      DateTime?
+  /// A pull handed to a client but not yet applied (confirmed by the client afterwards).
+  pendingSha    String?
+  pendingPaths  String[]  @default([])
+  createdAt     DateTime  @default(now())
 }

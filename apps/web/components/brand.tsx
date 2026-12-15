@@ -1,22 +1,16 @@
 import Link from "next/link";
 
 /** The wordmark: "pair", a coral caret, "code". */
-export function Logo({
-  tone = "ink",
-  href = "/dashboard",
-}: {
-  tone?: "ink" | "chalk";
-  href?: string;
-}) {
+export function Logo({ href = "/dashboard" }: { href?: string }) {
   return (
     <Link
       href={href}
       aria-label="PairCode home"
-      className={`font-display text-xl font-extrabold tracking-[-0.04em] ${tone === "ink" ? "text-ink" : "text-chalk"}`}
+      className="font-display text-xl font-extrabold tracking-[-0.04em] text-ink"
     >
       pair
       <span className="pc-caret bg-coral" aria-hidden />
-      <span className={tone === "ink" ? "text-ink-soft" : "text-neutral-400"}>code</span>
+      <span className="text-ink-soft">code</span>
     </Link>
   );
 }

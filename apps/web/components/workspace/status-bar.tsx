@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { WorkspaceController, WorkspaceState } from "@/lib/collab/workspace-controller";
-import { extensionOf } from "./file-icon";
+import { extensionOf, markColor } from "./file-icon";
+import { Icon } from "./icons";
 
 const LANGUAGES: Record<string, string> = {
   ts: "TypeScript",
@@ -29,8 +30,13 @@ const LANGUAGES: Record<string, string> = {
 type Cursor = { line: number; column: number; selected: number; indent: string };
 
 /** Connection and people on the left; cursor, indentation and language on the right. */
-export function StatusBar(props: { controller: WorkspaceController; state: WorkspaceState }) {
-  const { controller, state } = props;
+export function StatusBar(props: {
+  controller: WorkspaceController;
+  state: WorkspaceState;
+  /** The connected GitHub branch, if any. */
+  branch: string | null;
+}) {
+  const { controller, state, branch } = props;
   const [cursor, setCursor] = useState<Cursor | null>(null);
 
   useEffect(() => {
@@ -75,8 +81,15 @@ export function StatusBar(props: { controller: WorkspaceController; state: Works
           {state.status}
         </span>
       </span>
+      {branch && (
+        <span className="flex items-center gap-1 text-violet/90" title="Connected GitHub branch">
+          <Icon name="branch" size={11} />
+          {branch}
+        </span>
+      )}
       {online > 0 && (
-        <span>
+        <span className="flex items-center gap-1">
+          <Icon name="people" size={11} className="text-azure/80" />
           {online} {online === 1 ? "person" : "people"} here
         </span>
       )}
@@ -90,7 +103,14 @@ export function StatusBar(props: { controller: WorkspaceController; state: Works
           </span>
           <span>{cursor.indent}</span>
           <span>UTF-8 · LF</span>
-          <span className="text-neutral-400">{LANGUAGES[extensionOf(path)] ?? "Plain Text"}</span>
+          <span className="flex items-center gap-1.5 text-neutral-300">
+            <span
+              aria-hidden
+              className="h-2 w-2 rounded-full"
+              style={{ background: markColor(path) ?? "var(--color-neutral-500)" }}
+            />
+            {LANGUAGES[extensionOf(path)] ?? "Plain Text"}
+          </span>
         </>
       )}
     </footer>

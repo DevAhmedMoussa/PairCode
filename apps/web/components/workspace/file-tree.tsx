@@ -7,6 +7,7 @@ import type { WorkspaceController, WorkspaceState } from "@/lib/collab/workspace
 import { dragHasFiles, readDropped, readPicked, type ReadResult } from "@/lib/upload-read";
 import { PeopleDots } from "./avatar";
 import { FileIcon, FolderIcon } from "./file-icon";
+import { Icon } from "./icons";
 
 type Editing =
   | { kind: "create"; dir: string; isDir: boolean; value: string; error: string | null }
@@ -154,8 +155,8 @@ export function FileTree(props: {
       <div
         className={`group relative mx-1.5 flex h-7 items-center gap-1 rounded-md pr-1 transition-colors ${
           active
-            ? "bg-white/[0.07] text-neutral-50 before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-sky-400"
-            : "text-neutral-300 hover:bg-white/[0.04]"
+            ? "bg-hl/[0.07] text-neutral-50 before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-sky-400"
+            : "text-neutral-300 hover:bg-hl/[0.04]"
         } ${dropTarget === node.path && node.isDir ? "bg-sky-950/60 ring-1 ring-sky-500/60" : ""}`}
         style={{ paddingLeft: 6 + depth * 14 }}
         draggable={!readOnly && node.id !== null}
@@ -241,15 +242,20 @@ export function FileTree(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/[0.06] px-3">
-        <span className="text-[13px] font-semibold text-neutral-100">Explorer</span>
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-hl/[0.06] px-3">
+        <span className="flex items-center gap-2 text-[13px] font-semibold text-neutral-100">
+          <span className="grid h-5 w-5 place-items-center rounded-md bg-sky-400/15 text-sky-400">
+            <Icon name="files" size={12} />
+          </span>
+          Explorer
+        </span>
         {!readOnly && (
           <span className="relative flex gap-1">
             <IconButton label="New file" onClick={() => startCreate("", false)}>
-              +
+              <Icon name="plus" size={14} />
             </IconButton>
             <IconButton label="New folder" onClick={() => startCreate("", true)}>
-              ⊞
+              <Icon name="folderPlus" size={14} />
             </IconButton>
             <IconButton
               label="Upload from your computer"
@@ -260,7 +266,7 @@ export function FileTree(props: {
             {uploadMenu && (
               <div
                 role="menu"
-                className="absolute top-8 right-0 z-20 w-48 rounded-xl border border-white/10 bg-neutral-900/90 p-1 text-xs shadow-2xl shadow-black/60 backdrop-blur-xl"
+                className="absolute top-8 right-0 z-20 w-48 rounded-xl border border-hl/10 bg-neutral-900/90 p-1 text-xs shadow-2xl shadow-black/60 backdrop-blur-xl"
                 onMouseLeave={() => setUploadMenu(false)}
               >
                 <MenuItem
@@ -317,7 +323,7 @@ export function FileTree(props: {
           className="border-b border-neutral-800 px-3 py-2 text-xs text-neutral-400"
           role="status"
         >
-          Uploading {state.uploading.done} / {state.uploading.total}…
+          {state.uploading.label} {state.uploading.done} / {state.uploading.total}…
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-neutral-800">
             <div
               className="h-full rounded-full bg-lagoon transition-[width]"
@@ -333,7 +339,7 @@ export function FileTree(props: {
       >
         {renderNodes(tree, 0, "")}
         {!readOnly && state.entries.length > 0 && state.entries.length < 12 && (
-          <li className="pointer-events-none mx-2.5 mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.1] py-4 text-xs text-neutral-500">
+          <li className="pointer-events-none mx-2.5 mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed border-hl/[0.1] py-4 text-xs text-neutral-500">
             <UploadIcon />
             Drop files or folders to import
           </li>
@@ -384,7 +390,7 @@ function IconButton(props: { label: string; onClick: () => void; children: React
       title={props.label}
       onMouseDown={(e) => e.preventDefault()} // keep an open name input from blurring first
       onClick={props.onClick}
-      className="grid h-6 w-6 place-items-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.07] hover:text-neutral-100"
+      className="grid h-6 w-6 place-items-center rounded-md text-neutral-400 transition-colors hover:bg-hl/[0.07] hover:text-neutral-100"
     >
       {props.children}
     </button>

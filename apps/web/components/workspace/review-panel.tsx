@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, type IconName } from "./icons";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Panel, ReviewController, ReviewState, Thread } from "@/lib/collab/review-controller";
 import { Avatar } from "./avatar";
@@ -12,13 +13,18 @@ const time = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 
 const LABELS: Record<Panel, string> = { comments: "Comments", history: "History", chat: "Chat" };
+const ICONS: Record<Panel, { name: IconName; tint: string }> = {
+  comments: { name: "comment", tint: "text-azure" },
+  history: { name: "history", tint: "text-amber" },
+  chat: { name: "chat", tint: "text-violet" },
+};
 
 /** The buttons that open the side panels (in the presence bar). */
 export function PanelButtons(props: { review: ReviewController; state: ReviewState }) {
   const { review, state } = props;
   return (
     <div
-      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-white/[0.06]"
+      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-hl/[0.04] p-0.5 ring-1 ring-hl/[0.06]"
       role="tablist"
       aria-label="Side panels"
     >
@@ -30,12 +36,13 @@ export function PanelButtons(props: { review: ReviewController; state: ReviewSta
           aria-selected={state.panel === panel}
           data-testid={`panel-${panel}`}
           onClick={() => review.open(panel)}
-          className={`relative rounded-md px-2.5 py-1 transition-colors ${
+          className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
             state.panel === panel
               ? "bg-neutral-700/80 text-neutral-50 shadow-sm shadow-black/40"
               : "text-neutral-400 hover:text-neutral-100"
           }`}
         >
+          <Icon name={ICONS[panel].name} size={13} className={ICONS[panel].tint} />
           {LABELS[panel]}
           {panel === "chat" && state.unreadChat > 0 && (
             <span
@@ -151,7 +158,7 @@ function TextForm(props: {
         )}
         <button
           disabled={busy || !text.trim()}
-          className="rounded bg-sky-600 px-2.5 py-1 text-white hover:bg-sky-500 disabled:opacity-50"
+          className="rounded bg-lagoon px-2.5 py-1 font-medium text-on-accent hover:brightness-110 disabled:opacity-50"
         >
           {props.submitLabel}
         </button>
