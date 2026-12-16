@@ -2,6 +2,17 @@
 
 **Live: [paircode-web.onrender.com](https://paircode-web.onrender.com)** · sign in with GitHub, create a project, send a friend the invite link, and type in the same file together.
 
+**A place for beginners to learn to code together, the way real teams do.**
+
+Most beginners learn alone: one person, one file, one tutorial. Real software is built by teams who share a codebase, split up work, review each other's changes and ship through Git. PairCode lets two or more beginners practise that from their first project, in the browser, with nothing to install.
+
+- **Code in the same file at the same time.** See each other's cursors and typing, follow a friend to whatever they're looking at, and pair program the way professionals do.
+- **Write in real languages and run them.** Python, JavaScript and TypeScript run with one click, and the editor underlines mistakes as you type, the way a professional editor does.
+- **Learn Git without the setup.** Connect GitHub once and push or pull the whole project with a button: no terminal commands, no SSH keys, no installing Git. Because GitHub refuses a push while your friend's changes aren't pulled yet, beginners meet the real "pull before you push" habit early.
+- **Practise teamwork, not just syntax.** Several people editing one project forces the real skills: agreeing a plan up front, dividing files and tasks, leaving line comments, reviewing what changed in the history view, and undoing only your own edits when something goes wrong.
+
+When they move on to VS Code, Git and GitHub, beginners already know the workflow; only the tools change.
+
 A browser-based, real-time collaborative code editor built on Yjs CRDTs. Spec: [docs/SPEC.md](docs/SPEC.md). Plain-language tour: [docs/RECAP.md](docs/RECAP.md). How keystrokes got under 100 ms: [the blog post](docs/blog/keystrokes-under-100ms.md).
 
 ![PairCode: a red squiggle from pyflakes, then a sandboxed run](docs/runner-demo.png)
@@ -16,7 +27,9 @@ A browser-based, real-time collaborative code editor built on Yjs CRDTs. Spec: [
 - **Review:** per-file version history with a diff view, named versions and undoable restore; line comments that stay on their line as code moves; a project chat.
 - **Real editor feedback:** red squiggles from the TypeScript checker (TS and JS) and pyflakes (Python).
 - **Run code safely:** ▶ Run executes Python, JavaScript and TypeScript in a sandbox in _your_ browser, never on the server ([why](docs/adr/0008-sandboxed-runner-and-diagnostics.md)).
-- **Bring code in and out:** import a public GitHub repository, export a zip.
+- **GitHub push and pull:** connect GitHub from inside the app and push the project to a repository as one commit, or pull changes made on GitHub straight into everyone's open editors ([how](docs/adr/0009-github-push-and-pull.md)).
+- **Bring code in and out:** import a public GitHub repository, upload files or folders, export a zip.
+- **Three themes:** Dark, Bright, and a distraction-free Focus mode.
 
 ## Architecture
 
