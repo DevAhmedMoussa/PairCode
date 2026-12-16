@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { Icon } from "./icons";
 import type { RunController, RunState } from "@/lib/runner/run-controller";
 import type { RunResult } from "@/lib/runner/sandbox-client";
 
@@ -35,7 +34,7 @@ export function RunButton(props: {
           ? "Python, JavaScript and TypeScript files can run"
           : "Run this file in a sandbox in your browser (Ctrl+Shift+Enter)"
       }
-      className="shrink-0 rounded-lg bg-lagoon px-3.5 py-1 font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_14px_-6px_var(--lagoon)] transition hover:brightness-110 active:brightness-95 disabled:bg-neutral-800 disabled:text-neutral-500 disabled:shadow-none"
+      className="shrink-0 rounded-lg bg-lagoon px-3.5 py-1 font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] transition hover:brightness-110 active:brightness-95 disabled:bg-neutral-800 disabled:text-neutral-500 disabled:shadow-none"
     >
       <span className="flex items-center gap-1.5">
         <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden>
@@ -85,24 +84,33 @@ export function RunPanel(props: { run: RunController; state: RunState; width: nu
   const summary = state.result ? describe(state.result) : null;
   return (
     <section
-      className="pc-panel flex shrink-0 flex-col"
+      className="flex shrink-0 flex-col bg-night-2"
       style={{ width }}
       aria-label="Run output"
       data-testid="run-panel"
     >
-      <header className="flex h-11 items-center gap-2 border-b border-hl/[0.06] px-3 text-xs">
-        <span className="flex items-center gap-2 font-medium text-neutral-100">
-          <span className="grid h-5 w-5 place-items-center rounded-md bg-amber/15 text-amber">
-            <Icon name="terminal" size={12} />
-          </span>
+      <header className="flex h-9 shrink-0 items-center gap-2.5 pr-2 pl-3 text-xs">
+        <span className="text-[11px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
           Terminal
         </span>
         {state.file && (
-          <span className="min-w-0 truncate rounded-md bg-neutral-800/70 px-1.5 py-0.5 font-mono text-neutral-400">
+          <span className="min-w-0 truncate font-mono text-[11px] text-neutral-500">
             {state.file}
           </span>
         )}
-        <span className="ml-auto" />
+        <span
+          className="ml-auto min-w-0 truncate text-[11px] whitespace-nowrap"
+          data-testid="run-status"
+          title="Runs in a sandbox in your browser. Only you see this output."
+        >
+          {busy(state) ? (
+            <span className="text-sky-400">
+              {PHASE_TEXT[state.phase as keyof typeof PHASE_TEXT]}
+            </span>
+          ) : (
+            summary && <span className={summary.tone}>{summary.text}</span>
+          )}
+        </span>
         <button onClick={() => run.clear()} className="text-neutral-400 hover:text-neutral-200">
           Clear
         </button>
@@ -114,26 +122,9 @@ export function RunPanel(props: { run: RunController; state: RunState; width: nu
           ✕
         </button>
       </header>
-      <div className="flex items-center gap-2 border-b border-hl/[0.04] px-3 py-1.5 text-[11px]">
-        <span
-          className="shrink-0 whitespace-nowrap text-neutral-600"
-          title="Code runs in an isolated sandbox in your browser, never on the server. Only you see this output."
-        >
-          sandboxed · only you see this
-        </span>
-        <span className="ml-auto min-w-0 truncate whitespace-nowrap" data-testid="run-status">
-          {busy(state) ? (
-            <span className="text-sky-400">
-              {PHASE_TEXT[state.phase as keyof typeof PHASE_TEXT]}
-            </span>
-          ) : (
-            summary && <span className={summary.tone}>{summary.text}</span>
-          )}
-        </span>
-      </div>
       <pre
         ref={outRef}
-        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[13px] leading-5 whitespace-pre-wrap break-words"
+        className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-2 font-mono text-[13px] leading-5 whitespace-pre-wrap break-words"
         data-testid="run-output"
       >
         {state.output.map((chunk, i) => (

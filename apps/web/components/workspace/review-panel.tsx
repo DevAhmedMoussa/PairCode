@@ -23,27 +23,30 @@ const ICONS: Record<Panel, { name: IconName; tint: string }> = {
 export function PanelButtons(props: { review: ReviewController; state: ReviewState }) {
   const { review, state } = props;
   return (
-    <div
-      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-hl/[0.04] p-0.5 ring-1 ring-hl/[0.06]"
-      role="tablist"
-      aria-label="Side panels"
-    >
+    <div className="flex shrink-0 items-center gap-0.5" role="tablist" aria-label="Side panels">
       {(Object.keys(LABELS) as Panel[]).map((panel) => (
         <button
           key={panel}
           type="button"
           role="tab"
+          aria-label={LABELS[panel]}
+          title={LABELS[panel]}
           aria-selected={state.panel === panel}
           data-testid={`panel-${panel}`}
           onClick={() => review.open(panel)}
-          className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
+          className={`relative flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors ${
             state.panel === panel
-              ? "bg-neutral-700/80 text-neutral-50 shadow-sm shadow-black/40"
+              ? "bg-hl/[0.08] text-neutral-50"
               : "text-neutral-400 hover:text-neutral-100"
           }`}
         >
-          <Icon name={ICONS[panel].name} size={13} className={ICONS[panel].tint} />
-          {LABELS[panel]}
+          <Icon
+            name={ICONS[panel].name}
+            size={13}
+            className={state.panel === panel ? ICONS[panel].tint : ""}
+          />
+          {/* Icon-only when the editor is narrow (see the toolbar's @container). */}
+          <span className="hidden @2xl:inline">{LABELS[panel]}</span>
           {panel === "chat" && state.unreadChat > 0 && (
             <span
               data-testid="chat-unread"
@@ -71,12 +74,14 @@ export function ReviewPanel(props: {
   if (!state.panel) return null;
   return (
     <aside
-      className="pc-panel ml-2 flex w-80 shrink-0 flex-col text-sm"
+      className="flex w-80 shrink-0 flex-col border-l border-hl/[0.07] bg-night-2 text-sm"
       aria-label={LABELS[state.panel]}
       data-testid="review-panel"
     >
-      <header className="flex h-9 items-center justify-between border-b border-neutral-800 px-3">
-        <h2 className="font-medium">{LABELS[state.panel]}</h2>
+      <header className="flex h-9 shrink-0 items-center justify-between pr-2.5 pl-3">
+        <h2 className="text-[11px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
+          {LABELS[state.panel]}
+        </h2>
         <button
           type="button"
           aria-label="Close panel"
@@ -215,7 +220,8 @@ function CommentsPanel(props: {
         )}
         {threads.length === 0 && state.draftLine === null && (
           <p className="text-neutral-500">
-            No comments yet. Put the cursor on a line and press Ctrl+Alt+M.
+            Nothing on this file. <kbd className="font-mono text-neutral-400">Ctrl+Alt+M</kbd> to
+            comment on a line.
           </p>
         )}
         {threads.map((thread) => (

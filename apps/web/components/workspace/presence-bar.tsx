@@ -21,13 +21,16 @@ export function PresenceBar(props: {
   const others = state.people.filter((p) => p.user.id !== state.selfUserId);
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-hl/[0.06] bg-gradient-to-b from-hl/[0.025] to-transparent px-3 text-xs">
+    <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-hl/[0.06] px-3 text-xs">
       {state.offlineCopy && <span className="text-neutral-400">showing local copy</span>}
       {readOnly && (
         <span className="rounded-md bg-neutral-800 px-2 py-0.5 text-neutral-300">view only</span>
       )}
 
-      <ul className="flex min-w-0 items-center gap-1.5" aria-label="People in this project">
+      <ul
+        className="flex min-w-0 items-center gap-1.5 overflow-hidden"
+        aria-label="People in this project"
+      >
         {state.people.map((p) => {
           const self = p.user.id === state.selfUserId;
           const followed = state.following === p.user.id;

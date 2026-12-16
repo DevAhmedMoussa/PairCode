@@ -128,14 +128,15 @@ export function Resizer(props: {
       onPointerCancel={stop}
       onDoubleClick={() => onChange(clamp(defaultValue, min, max))}
       onKeyDown={onKeyDown}
-      className="group relative z-10 w-2 shrink-0 cursor-col-resize touch-none outline-none"
+      // A 1px seam between panes, with a wider invisible grab area around it.
+      className="group relative z-10 -mx-[3px] w-[7px] shrink-0 cursor-col-resize touch-none outline-none"
     >
       <span
         aria-hidden
-        className={`absolute inset-y-6 left-1/2 w-[3px] -translate-x-1/2 rounded-full transition-colors duration-150 ${
+        className={`absolute inset-y-0 left-1/2 -translate-x-1/2 transition-[background-color,width] duration-150 ${
           dragging
-            ? "bg-sky-400"
-            : "bg-transparent group-hover:bg-neutral-600 group-focus-visible:bg-sky-400"
+            ? "w-[2px] bg-sky-400"
+            : "w-px bg-hl/[0.07] group-hover:w-[2px] group-hover:bg-neutral-600 group-focus-visible:w-[2px] group-focus-visible:bg-sky-400"
         }`}
       />
     </div>

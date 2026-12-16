@@ -6,7 +6,6 @@ import { type Theme, applyTheme } from "@/lib/theme";
 const OPTIONS: {
   id: Theme;
   label: string;
-  hint: string;
   /** Preview swatch colours: window, panel, line, accent, text. */
   swatch: [string, string, string, string, string];
   square?: boolean;
@@ -14,19 +13,16 @@ const OPTIONS: {
   {
     id: "dark",
     label: "Dark",
-    hint: "Graphite with soft colour accents.",
     swatch: ["#0e1012", "#17191d", "#26292e", "#5fe0b8", "#d8dce1"],
   },
   {
     id: "bright",
     label: "Bright",
-    hint: "The same design on light surfaces.",
     swatch: ["#eceef2", "#ffffff", "#dfe2e7", "#2cc495", "#2a2e34"],
   },
   {
     id: "focus",
     label: "Focus",
-    hint: "Pure black, no decoration. Just the code.",
     swatch: ["#000000", "#000000", "#262626", "#ededed", "#d4d4d4"],
     square: true,
   },
@@ -79,11 +75,8 @@ export function ThemePicker({ initial }: { initial: Theme }) {
                 <rect x="56" y="48" width="30" height="3" rx="1.5" fill={text} opacity="0.55" />
                 <rect x="132" y="11" width="16" height="8" rx={o.square ? 1 : 4} fill={accent} />
               </svg>
-              <span className="flex items-start justify-between gap-2">
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-sm font-semibold text-ink">{o.label}</span>
-                  <span className="text-xs text-ink-soft">{o.hint}</span>
-                </span>
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-ink">{o.label}</span>
                 <span
                   aria-hidden
                   className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
@@ -97,9 +90,6 @@ export function ThemePicker({ initial }: { initial: Theme }) {
           );
         })}
       </div>
-      <p className="text-xs text-ink-soft">
-        Applies to every page and the editor, on this browser.
-      </p>
     </section>
   );
 }

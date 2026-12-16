@@ -9,17 +9,17 @@ const MODES = [
   {
     id: "new",
     label: "New project",
-    hint: "An empty project with one file. Invite people from its settings.",
+    hint: null,
   },
   {
     id: "import",
     label: "From GitHub",
-    hint: "Copies a public repository's files into a new project.",
+    hint: "Public repositories only.",
   },
   {
     id: "join",
     label: "Join with a code",
-    hint: "Paste the invite link or code a project owner sent you.",
+    hint: null,
   },
 ] as const;
 
@@ -54,7 +54,7 @@ export function StartPanel({ initial = "new" }: { initial?: Mode }) {
         ))}
       </div>
       <div role="tabpanel" className="flex flex-col gap-3">
-        <p className="text-sm text-ink-soft">{current.hint}</p>
+        {current.hint && <p className="text-xs text-ink-soft">{current.hint}</p>}
         {mode === "new" && <CreateProjectForm />}
         {mode === "import" && <ImportProjectForm />}
         {mode === "join" && <JoinProjectForm />}

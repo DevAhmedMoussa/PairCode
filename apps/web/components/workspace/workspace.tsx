@@ -64,10 +64,11 @@ function Review(props: {
           href={`/api/projects/${controller.projectId}/export`}
           download
           title="Download the project as a zip (saved state)"
+          aria-label="Export"
           className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-neutral-400 ring-1 ring-hl/[0.06] transition-colors hover:bg-hl/[0.05] hover:text-neutral-100"
         >
           <Icon name="download" size={13} className="text-azure" />
-          Export
+          <span className="hidden @2xl:inline">Export</span>
         </a>
       </>
     );
@@ -243,7 +244,7 @@ export default function Workspace(props: { projectId: string; role: Role; projec
   const filesWidth = clamp(sizes.files, LIMITS.files.min, filesMax);
   const terminalMax = Math.min(
     LIMITS.terminal.max,
-    windowWidth - filesWidth - LIMITS.editorMin - 92, // 44 px rail + gaps
+    windowWidth - filesWidth - LIMITS.editorMin - 56, // 44 px rail + seams
   );
   const terminalWidth = clamp(sizes.terminal, LIMITS.terminal.min, terminalMax);
 
@@ -276,76 +277,79 @@ export default function Workspace(props: { projectId: string; role: Role; projec
 
   return (
     <div className="flex h-full flex-col text-neutral-200">
-      <div className="flex min-h-0 flex-1 pt-2 pr-2">
+      <div className="flex min-h-0 flex-1">
         <ActivityRail
           view={view}
           onView={setView}
           projectId={projectId}
           repoLinked={Boolean(githubState?.status?.repo)}
         />
-        <aside
-          className="pc-panel flex shrink-0 flex-col"
-          style={{ width: filesWidth }}
-          aria-label="Files"
-        >
-          {controller && state && view === "files" && (
-            <FileTree controller={controller} state={state} readOnly={readOnly} />
-          )}
-          {github && view === "github" && (
-            <GithubPanel github={github} projectName={props.projectName ?? "project"} />
-          )}
-        </aside>
-        <Resizer
-          label="Resize files"
-          value={filesWidth}
-          min={LIMITS.files.min}
-          max={filesMax}
-          defaultValue={DEFAULT_SIZES.files}
-          direction="right"
-          onChange={(w) => setSize("files", w)}
-        />
-        <main className="pc-panel flex min-w-0 flex-1 flex-col">
-          {controller && state && (
-            <>
-              <PresenceBar controller={controller} state={state} readOnly={readOnly}>
-                {run && <Runner controller={controller} run={run} state={state} slot="button" />}
-                <Review controller={controller} state={state} role={role} slot="buttons" />
-              </PresenceBar>
-              {state.blocked && (
-                <div className="bg-red-950 px-4 py-2 text-sm text-red-200" role="alert">
-                  {state.blocked} Reload to retry.
-                </div>
-              )}
-              <TabsBar controller={controller} state={state} />
-              <Breadcrumb controller={controller} state={state} />
-            </>
-          )}
-          <div className="relative min-h-0 flex-1">
-            <div ref={containerRef} className="absolute inset-0" data-testid="editor" />
-            {controller && state && (
-              <Review controller={controller} state={state} role={role} slot="diff" />
+        {/* One frame: the panes meet at hairline seams instead of floating as cards. */}
+        <div className="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-hl/[0.07] bg-night-2">
+          <aside
+            className="flex shrink-0 flex-col bg-night-2"
+            style={{ width: filesWidth }}
+            aria-label="Files"
+          >
+            {controller && state && view === "files" && (
+              <FileTree controller={controller} state={state} readOnly={readOnly} />
             )}
-            {state && state.tabs.length === 0 && (
-              <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-neutral-500">
-                {state.entries.length === 0 ? "Loading…" : "Open a file from the tree"}
-              </p>
+            {github && view === "github" && (
+              <GithubPanel github={github} projectName={props.projectName ?? "project"} />
             )}
-          </div>
-        </main>
-        {controller && run && state && (
-          <Runner
-            controller={controller}
-            run={run}
-            state={state}
-            slot="panel"
-            width={terminalWidth}
-            maxWidth={terminalMax}
-            onResize={(w) => setSize("terminal", w)}
+          </aside>
+          <Resizer
+            label="Resize files"
+            value={filesWidth}
+            min={LIMITS.files.min}
+            max={filesMax}
+            defaultValue={DEFAULT_SIZES.files}
+            direction="right"
+            onChange={(w) => setSize("files", w)}
           />
-        )}
-        {controller && state && (
-          <Review controller={controller} state={state} role={role} slot="panel" />
-        )}
+          <main className="@container flex min-w-0 flex-1 flex-col bg-night-2">
+            {controller && state && (
+              <>
+                <PresenceBar controller={controller} state={state} readOnly={readOnly}>
+                  {run && <Runner controller={controller} run={run} state={state} slot="button" />}
+                  <Review controller={controller} state={state} role={role} slot="buttons" />
+                </PresenceBar>
+                {state.blocked && (
+                  <div className="bg-red-950 px-4 py-2 text-sm text-red-200" role="alert">
+                    {state.blocked} Reload to retry.
+                  </div>
+                )}
+                <TabsBar controller={controller} state={state} />
+                <Breadcrumb controller={controller} state={state} />
+              </>
+            )}
+            <div className="relative min-h-0 flex-1">
+              <div ref={containerRef} className="absolute inset-0" data-testid="editor" />
+              {controller && state && (
+                <Review controller={controller} state={state} role={role} slot="diff" />
+              )}
+              {state && state.tabs.length === 0 && (
+                <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-neutral-500">
+                  {state.entries.length === 0 ? "Loading…" : "Open a file from the tree"}
+                </p>
+              )}
+            </div>
+          </main>
+          {controller && run && state && (
+            <Runner
+              controller={controller}
+              run={run}
+              state={state}
+              slot="panel"
+              width={terminalWidth}
+              maxWidth={terminalMax}
+              onResize={(w) => setSize("terminal", w)}
+            />
+          )}
+          {controller && state && (
+            <Review controller={controller} state={state} role={role} slot="panel" />
+          )}
+        </div>
       </div>
       {controller && state && (
         <StatusBar

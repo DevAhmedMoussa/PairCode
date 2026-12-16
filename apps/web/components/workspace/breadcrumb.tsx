@@ -4,10 +4,10 @@ import { Fragment } from "react";
 import type { WorkspaceController, WorkspaceState } from "@/lib/collab/workspace-controller";
 import { FileIcon, FolderIcon } from "./file-icon";
 
-/** Where the open file lives: folder › folder › file. */
+/** Where the open file lives: folder › folder › file. Not shown for top-level files (the tab says it all). */
 export function Breadcrumb(props: { controller: WorkspaceController; state: WorkspaceState }) {
   const path = props.state.activeId ? props.controller.pathOf(props.state.activeId) : null;
-  if (!path) return null;
+  if (!path || !path.includes("/")) return null;
   const parts = path.split("/");
   return (
     <nav

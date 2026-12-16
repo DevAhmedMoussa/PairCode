@@ -43,11 +43,8 @@ export function GithubPanel(props: { github: GithubController; projectName: stri
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm" data-testid="github-panel">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-hl/[0.06] px-3">
-        <span className="flex items-center gap-2 text-[13px] font-semibold text-neutral-100">
-          <span className="grid h-5 w-5 place-items-center rounded-md bg-violet/15 text-violet">
-            <GithubMark size={12} />
-          </span>
+      <div className="flex h-9 shrink-0 items-center justify-between pr-2 pl-3">
+        <span className="text-[11px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
           GitHub
         </span>
         <button
@@ -123,14 +120,9 @@ export function GithubPanel(props: { github: GithubController; projectName: stri
 
 function ConnectAccount({ github }: { github: GithubController }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-5 py-8 text-center">
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet/25 to-azure/10 text-neutral-100 ring-1 ring-hl/10">
-        <GithubMark size={24} />
-      </span>
-      <p className="text-[13px] font-medium text-neutral-100">Push and pull with GitHub</p>
+    <div className="flex flex-col items-start gap-3 px-3 py-3">
       <p className="text-xs leading-5 text-neutral-400">
-        Connect your GitHub account to save this project to a repository, or bring in changes made
-        there. Signing in stays read-only.
+        Push this project to a repository and pull changes back.
       </p>
       <a
         href={github.connectUrl()}
@@ -267,7 +259,7 @@ function Connected({ github, state }: { github: GithubController; state: GithubS
   const busy = state.busy !== null;
   return (
     <>
-      <div className="m-3 rounded-xl bg-gradient-to-br from-violet/[0.12] via-transparent to-azure/[0.08] p-3 ring-1 ring-hl/[0.07]">
+      <div className="border-b border-hl/[0.06] px-3 pt-1 pb-3">
         <a
           href={repo.url}
           target="_blank"
@@ -337,9 +329,6 @@ function Connected({ github, state }: { github: GithubController; state: GithubS
               {state.busy === "pull" ? "Pulling…" : "Pull"}
             </button>
           </div>
-          <p className="text-[11px] leading-4 text-neutral-500">
-            Push saves every file as one commit. Pull replaces files that changed on GitHub.
-          </p>
           {state.last && (
             <p className="flex items-center gap-1.5 text-[11px] text-neutral-300">
               <Icon name="check" size={12} className="text-sky-400" />

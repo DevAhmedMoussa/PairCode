@@ -242,11 +242,8 @@ export function FileTree(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-sm">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-hl/[0.06] px-3">
-        <span className="flex items-center gap-2 text-[13px] font-semibold text-neutral-100">
-          <span className="grid h-5 w-5 place-items-center rounded-md bg-sky-400/15 text-sky-400">
-            <Icon name="files" size={12} />
-          </span>
+      <div className="flex h-9 shrink-0 items-center justify-between pr-2 pl-3">
+        <span className="text-[11px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
           Explorer
         </span>
         {!readOnly && (
@@ -338,12 +335,6 @@ export function FileTree(props: {
         {...dropProps("")}
       >
         {renderNodes(tree, 0, "")}
-        {!readOnly && state.entries.length > 0 && state.entries.length < 12 && (
-          <li className="pointer-events-none mx-2.5 mt-3 flex items-center justify-center gap-2 rounded-xl border border-dashed border-hl/[0.1] py-4 text-xs text-neutral-500">
-            <UploadIcon />
-            Drop files or folders to import
-          </li>
-        )}
       </ul>
     </div>
   );

@@ -26,7 +26,7 @@ export default async function DashboardPage() {
     <div className="min-h-screen">
       <AppHeader name={session.user.name} color={color} />
       <main className="mx-auto grid max-w-6xl gap-10 px-5 pt-8 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">
-        <section className="flex flex-col gap-6" aria-labelledby="projects-heading">
+        <section className="flex flex-col gap-8" aria-labelledby="projects-heading">
           <h1
             id="projects-heading"
             className="font-display text-4xl font-extrabold tracking-[-0.04em] text-ink sm:text-5xl"
@@ -34,46 +34,37 @@ export default async function DashboardPage() {
             {firstName ? `Hi ${firstName}.` : "Your projects"}
           </h1>
           {projects.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-hl/15 p-8 text-ink-soft">
-              <p className="font-display text-2xl font-bold tracking-tight text-ink">
-                Nothing here yet.
-              </p>
-              <p className="mt-2 max-w-md">
-                Start a project, then send someone the invite link from its settings. Got a code
-                from a friend? Paste it under &ldquo;Join with a code&rdquo;.
-              </p>
-            </div>
+            <p className="border-y border-hl/[0.06] py-8 text-ink-soft">
+              No projects yet. Start one, or join with a code.
+            </p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2" aria-label="Your projects">
+            <ul
+              className="divide-y divide-hl/[0.06] border-y border-hl/[0.06]"
+              aria-label="Your projects"
+            >
               {projects.map((p) => (
                 <li key={p.id}>
                   <Link
                     href={`/p/${p.id}`}
-                    className="pc-panel group relative flex h-full flex-col gap-6 p-5 pl-6 transition-colors hover:border-hl/20 hover:bg-hl/[0.02]"
+                    className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 px-1 py-3.5 transition-colors hover:bg-hl/[0.025] sm:grid-cols-[minmax(0,1fr)_6rem_5.5rem_7rem]"
                   >
-                    {/* Role stripe: coral = you own it, lagoon = you edit, butter = you watch. */}
-                    <span
-                      aria-hidden
-                      className="absolute inset-y-0 left-0 w-1.5"
-                      style={{ backgroundColor: ROLE_COLOR[p.role] }}
-                    />
-                    <span className="font-display text-2xl leading-tight font-bold tracking-[-0.03em] break-words text-ink">
+                    <span className="truncate text-[15px] font-medium text-ink group-hover:text-neutral-50">
                       {p.name}
                     </span>
-                    <span className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-ink-soft">
+                    {/* Role: coral = you own it, lagoon = you edit, butter = you watch. */}
+                    <span className="flex items-center gap-1.5 text-xs text-ink-soft">
                       <span
-                        className="pc-flag"
-                        style={{
-                          backgroundColor: ROLE_COLOR[p.role],
-                          color: p.role === "OWNER" ? "var(--on-coral)" : "var(--on-accent)",
-                        }}
-                      >
-                        {ROLE_LABEL[p.role]}
-                      </span>
-                      <span>
-                        {p.members} {p.members === 1 ? "person" : "people"}
-                      </span>
-                      <span>since {started.format(p.createdAt)}</span>
+                        aria-hidden
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: ROLE_COLOR[p.role] }}
+                      />
+                      {ROLE_LABEL[p.role]}
+                    </span>
+                    <span className="font-mono text-xs text-ink-soft max-sm:hidden">
+                      {p.members} {p.members === 1 ? "person" : "people"}
+                    </span>
+                    <span className="text-right font-mono text-xs text-ink-soft max-sm:hidden">
+                      {started.format(p.createdAt)}
                     </span>
                   </Link>
                 </li>
@@ -81,7 +72,7 @@ export default async function DashboardPage() {
             </ul>
           )}
         </section>
-        <aside className="lg:sticky lg:top-8 lg:mt-[5.25rem]">
+        <aside className="lg:sticky lg:top-8 lg:mt-[5.75rem]">
           <StartPanel />
         </aside>
       </main>
