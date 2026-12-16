@@ -4,7 +4,7 @@ import { db } from "@/lib/server/db";
 import { completeConnect } from "@/lib/server/github";
 import { requireUserId } from "@/lib/server/http";
 import { HttpError } from "@/lib/server/projects";
-import { STATE_COOKIE, callbackUrl, safeReturnTo } from "../oauth";
+import { CALLBACK_PATH, STATE_COOKIE, callbackUrl, safeReturnTo } from "@/app/api/github/oauth";
 
 function same(a: string, b: string): boolean {
   const x = Buffer.from(a);
@@ -30,6 +30,6 @@ export async function GET(req: NextRequest) {
   }
   back.searchParams.set("github", outcome);
   const res = NextResponse.redirect(back);
-  res.cookies.delete({ name: STATE_COOKIE, path: "/api/github" });
+  res.cookies.delete({ name: STATE_COOKIE, path: CALLBACK_PATH });
   return res;
 }

@@ -316,14 +316,14 @@ describe("OAuth callback address", () => {
 
   it("uses the configured site URL, never the container's address", () => {
     expect(callbackUrl(inContainer(), { AUTH_URL: "https://paircode-web.onrender.com/" })).toBe(
-      "https://paircode-web.onrender.com/api/github/callback",
+      "https://paircode-web.onrender.com/api/auth/callback/github/connect",
     );
     expect(
       callbackUrl(inContainer(), {
         APP_ORIGIN: "https://code.example.com",
         AUTH_URL: "https://paircode-web.onrender.com",
       }),
-    ).toBe("https://code.example.com/api/github/callback");
+    ).toBe("https://code.example.com/api/auth/callback/github/connect");
   });
 
   it("falls back to the proxy's forwarded host, then the request itself", () => {
@@ -331,9 +331,11 @@ describe("OAuth callback address", () => {
       "x-forwarded-host": "paircode-web.onrender.com",
       "x-forwarded-proto": "https",
     });
-    expect(callbackUrl(proxied, {})).toBe("https://paircode-web.onrender.com/api/github/callback");
+    expect(callbackUrl(proxied, {})).toBe(
+      "https://paircode-web.onrender.com/api/auth/callback/github/connect",
+    );
     expect(callbackUrl(new Request("http://localhost:3000/x"), {})).toBe(
-      "http://localhost:3000/api/github/callback",
+      "http://localhost:3000/api/auth/callback/github/connect",
     );
   });
 });

@@ -10,8 +10,10 @@ are JWTs with no stored provider token.
 
 - **A separate "Connect GitHub" grant.** Sign-in stays read-only. Pushing needs the `repo`
   scope, asked for only by people who use it (`/api/github/connect` → GitHub →
-  `/api/github/callback`, with a state cookie). Both callbacks live under the OAuth app's
-  callback URL, which must be the site root. The token is sealed with AES-256-GCM, key
+  `/api/auth/callback/github/connect`, with a state cookie). That return path sits below
+  the sign-in callback the OAuth app already registers, which GitHub accepts, so the app's
+  settings never change. Its address comes from `APP_ORIGIN`/`AUTH_URL` (behind Render's
+  proxy the request URL is the container's). The token is sealed with AES-256-GCM, key
   derived from `AUTH_SECRET` by HKDF (`lib/server/secret-box.ts`); a 401 from GitHub
   forgets it.
 - **One repository + branch per project** (`ProjectRepo`), chosen by the owner: an

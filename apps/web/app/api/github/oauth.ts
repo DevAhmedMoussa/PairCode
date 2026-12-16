@@ -2,6 +2,14 @@ import "server-only";
 
 export const STATE_COOKIE = "pc_github_state";
 
+/**
+ * Where GitHub sends the browser back after "Connect GitHub". It sits inside the sign-in
+ * callback the OAuth app already registers (/api/auth/callback/github): GitHub accepts any
+ * path below the registered one, so connecting needs no change to the app's settings.
+ * (A static route here wins over Auth.js's [...nextauth] catch-all.)
+ */
+export const CALLBACK_PATH = "/api/auth/callback/github/connect";
+
 /** Only our own project pages (or the dashboard) are valid places to come back to. */
 export function safeReturnTo(value: string | null | undefined): string {
   return value && /^\/p\/[A-Za-z0-9_-]{1,64}$/.test(value) ? value : "/dashboard";
@@ -35,10 +43,10 @@ export function publicOrigin(
   return new URL(req.url).origin;
 }
 
-/** Must sit under the OAuth app's callback URL (set it to the site root; ADR 0009). */
+/** Must sit under the OAuth app's callback URL (see CALLBACK_PATH). */
 export function callbackUrl(
   req: Request,
   env?: { APP_ORIGIN?: string; AUTH_URL?: string },
 ): string {
-  return `${publicOrigin(req, env)}/api/github/callback`;
+  return `${publicOrigin(req, env)}${CALLBACK_PATH}`;
 }
