@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import { cookies } from "next/headers";
-import type { ReactNode } from "react";
-import { THEME_COOKIE, parseTheme } from "@/lib/theme";
+import type { CSSProperties, ReactNode } from "react";
+import { ACCENT_COOKIE, THEME_COOKIE, accentVars, parseAccent, parseTheme } from "@/lib/theme";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage" });
@@ -16,11 +16,15 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Rendered on the server from the cookie Settings writes, so no page flashes.
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
+  const accent = parseAccent(jar.get(ACCENT_COOKIE)?.value);
   return (
     <html
       lang="en"
       data-theme={theme}
+      data-accent={accent}
+      style={accentVars(accent) as CSSProperties}
       className={`${display.variable} ${sans.variable} ${mono.variable}`}
     >
       <body className="min-h-screen antialiased">{children}</body>

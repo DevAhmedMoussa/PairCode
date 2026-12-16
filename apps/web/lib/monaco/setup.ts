@@ -22,9 +22,16 @@ import {
   typescriptDefaults,
 } from "monaco-editor/languages/features/typescript/register.js";
 
-import { THEME_EVENT, currentTheme } from "@/lib/theme";
+import { ACCENTS, THEME_EVENT, currentAccent, currentTheme } from "@/lib/theme";
 
 let configured = false;
+
+/** A darker shade of a #rrggbb colour (the cursor on white needs more contrast). */
+function deepen(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (shift: number) => Math.round(((n >> shift) & 255) * 0.72);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
+}
 
 /** The Monaco theme matching the app's theme (app/globals.css, lib/theme.ts). */
 export function editorTheme(): string {
@@ -53,93 +60,99 @@ export function setupMonaco(): typeof monaco {
       lib: ["lib.esnext.d.ts", "lib.webworker.d.ts"],
       strict: true,
     };
-    monaco.editor.defineTheme("paircode-dark", {
-      base: "vs-dark",
-      inherit: true,
-      rules: [
-        { token: "comment", foreground: "6b727b", fontStyle: "italic" },
-        { token: "keyword", foreground: "c6a0f6" },
-        { token: "string", foreground: "a6e3a1" },
-        { token: "number", foreground: "f5a97f" },
-        { token: "type", foreground: "7dd3c0" },
-        { token: "identifier.function", foreground: "8ab4f8" },
-        { token: "tag", foreground: "8ab4f8" },
-        { token: "annotation", foreground: "f5a97f" },
-        { token: "delimiter", foreground: "8d949d" },
-      ],
-      colors: {
-        "editor.background": "#17191d",
-        "editor.foreground": "#e3e6ea",
-        "editor.lineHighlightBackground": "#1d2024",
-        "editor.lineHighlightBorder": "#00000000",
-        "editor.selectionBackground": "#5fe0b833",
-        "editor.inactiveSelectionBackground": "#5fe0b81a",
-        "editorCursor.foreground": "#5fe0b8",
-        "editorLineNumber.foreground": "#454a52",
-        "editorLineNumber.activeForeground": "#b6bcc4",
-        "editorIndentGuide.background1": "#26292e",
-        "editorIndentGuide.activeBackground1": "#3a3f46",
-        "editorGutter.background": "#17191d",
-        "editorWidget.background": "#1d2024",
-        "editorWidget.border": "#2f3338",
-        "editorHoverWidget.background": "#1d2024",
-        "editorHoverWidget.border": "#2f3338",
-        "editorSuggestWidget.background": "#1d2024",
-        "editorSuggestWidget.border": "#2f3338",
-        "editorSuggestWidget.selectedBackground": "#282c31",
-        "editorBracketMatch.background": "#5fe0b81f",
-        "editorBracketMatch.border": "#5fe0b855",
-        "editorError.foreground": "#ff6b7a",
-        "editorWarning.foreground": "#f5c26b",
-        "scrollbarSlider.background": "#ffffff1a",
-        "scrollbarSlider.hoverBackground": "#ffffff2a",
-        "scrollbarSlider.activeBackground": "#ffffff38",
-        "scrollbar.shadow": "#00000000",
-        "diffEditor.insertedTextBackground": "#5fe0b82e",
-        "diffEditor.removedTextBackground": "#ff6b7a2e",
-      },
-    });
-    monaco.editor.defineTheme("paircode-bright", {
-      base: "vs",
-      inherit: true,
-      rules: [
-        { token: "comment", foreground: "8a919a", fontStyle: "italic" },
-        { token: "keyword", foreground: "7a3fc4" },
-        { token: "string", foreground: "2f7d32" },
-        { token: "number", foreground: "b5551c" },
-        { token: "type", foreground: "0d7f73" },
-        { token: "identifier.function", foreground: "2a5bc7" },
-        { token: "tag", foreground: "2a5bc7" },
-        { token: "annotation", foreground: "b5551c" },
-        { token: "delimiter", foreground: "5f666f" },
-      ],
-      colors: {
-        "editor.background": "#ffffff",
-        "editor.foreground": "#1a1d21",
-        "editor.lineHighlightBackground": "#f4f6f8",
-        "editor.lineHighlightBorder": "#00000000",
-        "editor.selectionBackground": "#2cc49533",
-        "editor.inactiveSelectionBackground": "#2cc4951a",
-        "editorCursor.foreground": "#0e8a65",
-        "editorLineNumber.foreground": "#b4bac1",
-        "editorLineNumber.activeForeground": "#424850",
-        "editorIndentGuide.background1": "#eceef1",
-        "editorIndentGuide.activeBackground1": "#c4c9cf",
-        "editorGutter.background": "#ffffff",
-        "editorWidget.background": "#ffffff",
-        "editorWidget.border": "#dfe2e7",
-        "editorSuggestWidget.background": "#ffffff",
-        "editorSuggestWidget.border": "#dfe2e7",
-        "editorSuggestWidget.selectedBackground": "#eef1f4",
-        "editorError.foreground": "#c8243e",
-        "editorWarning.foreground": "#b5741c",
-        "scrollbarSlider.background": "#0000001a",
-        "scrollbarSlider.hoverBackground": "#0000002a",
-        "scrollbar.shadow": "#00000000",
-        "diffEditor.insertedTextBackground": "#2cc49526",
-        "diffEditor.removedTextBackground": "#d2425a22",
-      },
-    });
+    // Dark and Bright take the accent colour (Settings → Color) for the cursor and
+    // selection, so they are redefined whenever it changes.
+    const defineTinted = () => {
+      const a = ACCENTS[currentAccent()];
+      monaco.editor.defineTheme("paircode-dark", {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+          { token: "comment", foreground: "6b727b", fontStyle: "italic" },
+          { token: "keyword", foreground: "c6a0f6" },
+          { token: "string", foreground: "a6e3a1" },
+          { token: "number", foreground: "f5a97f" },
+          { token: "type", foreground: "7dd3c0" },
+          { token: "identifier.function", foreground: "8ab4f8" },
+          { token: "tag", foreground: "8ab4f8" },
+          { token: "annotation", foreground: "f5a97f" },
+          { token: "delimiter", foreground: "8d949d" },
+        ],
+        colors: {
+          "editor.background": "#17191d",
+          "editor.foreground": "#e3e6ea",
+          "editor.lineHighlightBackground": "#1d2024",
+          "editor.lineHighlightBorder": "#00000000",
+          "editor.selectionBackground": `${a.dark}33`,
+          "editor.inactiveSelectionBackground": `${a.dark}1a`,
+          "editorCursor.foreground": `${a.dark}`,
+          "editorLineNumber.foreground": "#454a52",
+          "editorLineNumber.activeForeground": "#b6bcc4",
+          "editorIndentGuide.background1": "#26292e",
+          "editorIndentGuide.activeBackground1": "#3a3f46",
+          "editorGutter.background": "#17191d",
+          "editorWidget.background": "#1d2024",
+          "editorWidget.border": "#2f3338",
+          "editorHoverWidget.background": "#1d2024",
+          "editorHoverWidget.border": "#2f3338",
+          "editorSuggestWidget.background": "#1d2024",
+          "editorSuggestWidget.border": "#2f3338",
+          "editorSuggestWidget.selectedBackground": "#282c31",
+          "editorBracketMatch.background": `${a.dark}1f`,
+          "editorBracketMatch.border": `${a.dark}55`,
+          "editorError.foreground": "#ff6b7a",
+          "editorWarning.foreground": "#f5c26b",
+          "scrollbarSlider.background": "#ffffff1a",
+          "scrollbarSlider.hoverBackground": "#ffffff2a",
+          "scrollbarSlider.activeBackground": "#ffffff38",
+          "scrollbar.shadow": "#00000000",
+          "diffEditor.insertedTextBackground": "#5fe0b82e",
+          "diffEditor.removedTextBackground": "#ff6b7a2e",
+        },
+      });
+      monaco.editor.defineTheme("paircode-bright", {
+        base: "vs",
+        inherit: true,
+        rules: [
+          { token: "comment", foreground: "8a919a", fontStyle: "italic" },
+          { token: "keyword", foreground: "7a3fc4" },
+          { token: "string", foreground: "2f7d32" },
+          { token: "number", foreground: "b5551c" },
+          { token: "type", foreground: "0d7f73" },
+          { token: "identifier.function", foreground: "2a5bc7" },
+          { token: "tag", foreground: "2a5bc7" },
+          { token: "annotation", foreground: "b5551c" },
+          { token: "delimiter", foreground: "5f666f" },
+        ],
+        colors: {
+          "editor.background": "#ffffff",
+          "editor.foreground": "#1a1d21",
+          "editor.lineHighlightBackground": "#f4f6f8",
+          "editor.lineHighlightBorder": "#00000000",
+          "editor.selectionBackground": `${a.bright}33`,
+          "editor.inactiveSelectionBackground": `${a.bright}1a`,
+          "editorCursor.foreground": deepen(a.bright),
+          "editorLineNumber.foreground": "#b4bac1",
+          "editorLineNumber.activeForeground": "#424850",
+          "editorIndentGuide.background1": "#eceef1",
+          "editorIndentGuide.activeBackground1": "#c4c9cf",
+          "editorGutter.background": "#ffffff",
+          "editorWidget.background": "#ffffff",
+          "editorWidget.border": "#dfe2e7",
+          "editorSuggestWidget.background": "#ffffff",
+          "editorSuggestWidget.border": "#dfe2e7",
+          "editorSuggestWidget.selectedBackground": "#eef1f4",
+          "editorError.foreground": "#c8243e",
+          "editorWarning.foreground": "#b5741c",
+          "scrollbarSlider.background": "#0000001a",
+          "scrollbarSlider.hoverBackground": "#0000002a",
+          "scrollbar.shadow": "#00000000",
+          "diffEditor.insertedTextBackground": "#2cc49526",
+          "diffEditor.removedTextBackground": "#d2425a22",
+        },
+      });
+    };
+    defineTinted();
     // Focus: a black, plain UI, but the code itself keeps colour so it is easy to read.
     monaco.editor.defineTheme("paircode-focus", {
       base: "vs-dark",
@@ -195,7 +208,10 @@ export function setupMonaco(): typeof monaco {
       },
     });
     // Settings can switch the theme while the editor is open.
-    window.addEventListener(THEME_EVENT, () => monaco.editor.setTheme(editorTheme()));
+    window.addEventListener(THEME_EVENT, () => {
+      defineTinted();
+      monaco.editor.setTheme(editorTheme());
+    });
     // The editor font comes from next/font; re-measure once it has loaded.
     void document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
     typescriptDefaults.setCompilerOptions(compilerOptions);

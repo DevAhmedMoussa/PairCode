@@ -47,3 +47,30 @@ test("the theme picked in settings applies to every page and the editor", async 
 
   await ana.context.close();
 });
+
+test("the colour picked in settings recolours the app and is remembered", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const ana = await signIn(browser, "ana");
+  const projectId = await sharedProject(ana, []);
+  const { page } = ana;
+  const accent = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--lagoon"));
+
+  await page.goto(`/p/${projectId}/settings`);
+  await expect(page.getByTestId("accent-green")).toHaveAttribute("aria-checked", "true");
+  expect(await accent()).toBe("#5fe0b8");
+
+  // Instant, and rendered from the cookie after a reload.
+  await page.getByTestId("accent-orange").click();
+  expect(await accent()).toBe("#ffa45c");
+  await page.goto("/dashboard");
+  expect(await accent()).toBe("#ffa45c");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(
+    "radial-gradient",
+  );
+
+  // Back to the default so other tests see mint.
+  await page.goto(`/p/${projectId}/settings`);
+  await page.getByTestId("accent-green").click();
+  await ana.context.close();
+});

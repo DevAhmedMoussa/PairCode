@@ -184,7 +184,7 @@ function ActivityRail(props: {
           {props.repoLinked && (
             <span
               aria-hidden
-              className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-violet ring-2 ring-night"
+              className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-lagoon ring-2 ring-night"
             />
           )}
         </>,

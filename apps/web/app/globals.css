@@ -5,7 +5,7 @@
  * workspace, so the whole app always looks the same. The user picks one in Settings (a
  * cookie, read by the root layout so pages render in it with no flash).
  *
- *   dark   (default) Graphite with a Mint accent, macOS-style floating panels.
+ *   dark   (default) Graphite with an accent colour (mint unless changed in Settings).
  *   bright The same design on light surfaces.
  *   focus  Ultra-minimal: pure black, no accent, no shadows, glows or rounded cards;
  *          plain hairline separators show where each area ends. Icons keep their colour.
@@ -23,8 +23,11 @@
   --night-line: #26292e;
   --hl: #ffffff;
   --shade: #000000;
-  --lagoon: #5fe0b8; /* mint: the accent, and the Run button */
-  --on-accent: #08261c; /* text on a mint fill */
+  /* The accent (Settings → Color, lib/theme.ts ACCENTS; mint by default): the Run button,
+     selections, highlights and the background glow. Every shade is mixed from it. */
+  --accent: var(--accent-d, #5fe0b8);
+  --lagoon: var(--accent);
+  --on-accent: color-mix(in oklab, var(--accent) 14%, black); /* text on an accent fill */
   --on-coral: #ffffff; /* text on a coral fill */
   --azure: #7aa2f7;
   --violet: #b4a0f8;
@@ -42,17 +45,25 @@
   --color-neutral-700: #3a3f46;
   --color-neutral-800: #282c31;
   --color-neutral-900: #1d2024;
-  --color-sky-300: #a3f0d4;
-  --color-sky-400: #6ee5bd;
-  --color-sky-500: #3fd3a3;
-  --color-sky-600: #25b487;
-  --color-sky-700: #1b8a68;
-  --color-sky-900: #0f3f31;
-  --color-sky-950: #0a271f;
-  /* Mint glows in two opposite corners, a faint violet one top-right. */
+  --color-sky-300: color-mix(in oklab, var(--accent) 58%, white);
+  --color-sky-400: color-mix(in oklab, var(--accent) 85%, white);
+  --color-sky-500: color-mix(in oklab, var(--accent) 86%, black);
+  --color-sky-600: color-mix(in oklab, var(--accent) 70%, black);
+  --color-sky-700: color-mix(in oklab, var(--accent) 54%, black);
+  --color-sky-900: color-mix(in oklab, var(--accent) 24%, black);
+  --color-sky-950: color-mix(in oklab, var(--accent) 15%, black);
+  /* Accent glows in two opposite corners, a faint violet one top-right. */
   --wallpaper:
-    radial-gradient(1200px 620px at 0% 0%, rgb(95 224 184 / 0.13), transparent 65%),
-    radial-gradient(1100px 700px at 100% 100%, rgb(95 224 184 / 0.11), transparent 65%),
+    radial-gradient(
+      1200px 620px at 0% 0%,
+      color-mix(in srgb, var(--accent) 13%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      1100px 700px at 100% 100%,
+      color-mix(in srgb, var(--accent) 11%, transparent),
+      transparent 65%
+    ),
     radial-gradient(800px 460px at 100% 0%, rgb(180 160 248 / 0.06), transparent 70%);
   --panel-radius: 12px;
   --panel-border: rgb(255 255 255 / 0.06);
@@ -65,8 +76,9 @@
   --night-2: #ffffff;
   --night-line: #dfe2e7;
   --hl: #000000;
-  --lagoon: #2cc495;
-  --on-accent: #032419;
+  --accent: var(--accent-b, #2cc495);
+  --lagoon: var(--accent);
+  --on-accent: color-mix(in oklab, var(--accent) 12%, black);
   --azure: #3b6fd8;
   --violet: #7a5ad6;
   --amber: #b5741c;
@@ -81,13 +93,13 @@
   --color-neutral-700: #c4c9cf;
   --color-neutral-800: #e4e7eb;
   --color-neutral-900: #f1f3f5;
-  --color-sky-300: #0b6b4f;
-  --color-sky-400: #0e8a65;
-  --color-sky-500: #13a477;
-  --color-sky-600: #0f8a64;
-  --color-sky-700: #0b6b4f;
-  --color-sky-900: #cdf1e4;
-  --color-sky-950: #e3f8f0;
+  --color-sky-300: color-mix(in oklab, var(--accent) 52%, black);
+  --color-sky-400: color-mix(in oklab, var(--accent) 66%, black);
+  --color-sky-500: color-mix(in oklab, var(--accent) 80%, black);
+  --color-sky-600: color-mix(in oklab, var(--accent) 66%, black);
+  --color-sky-700: color-mix(in oklab, var(--accent) 52%, black);
+  --color-sky-900: color-mix(in oklab, var(--accent) 22%, white);
+  --color-sky-950: color-mix(in oklab, var(--accent) 12%, white);
   /* Status colours readable on white. */
   --color-red-200: #9f1d33;
   --color-red-300: #b4233c;
@@ -100,8 +112,16 @@
   --color-amber-400: #a86c10;
   --color-amber-900: #fbecd2;
   --wallpaper:
-    radial-gradient(1200px 620px at 0% 0%, rgb(44 196 149 / 0.17), transparent 65%),
-    radial-gradient(1100px 700px at 100% 100%, rgb(44 196 149 / 0.14), transparent 65%),
+    radial-gradient(
+      1200px 620px at 0% 0%,
+      color-mix(in srgb, var(--accent) 17%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      1100px 700px at 100% 100%,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      transparent 65%
+    ),
     radial-gradient(800px 460px at 100% 0%, rgb(122 90 214 / 0.07), transparent 70%);
   --panel-border: rgb(0 0 0 / 0.08);
   --panel-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 10px 28px -18px rgb(16 24 40 / 0.25);
