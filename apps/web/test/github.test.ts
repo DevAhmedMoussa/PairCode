@@ -1,4 +1,4 @@
-import { callbackUrl } from "@/app/api/github/oauth";
+import { callbackUrl, isConnectCallback } from "@/app/api/github/oauth";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { strToU8, zipSync } from "fflate";
@@ -316,14 +316,14 @@ describe("OAuth callback address", () => {
 
   it("uses the configured site URL, never the container's address", () => {
     expect(callbackUrl(inContainer(), { AUTH_URL: "https://paircode-web.onrender.com/" })).toBe(
-      "https://paircode-web.onrender.com/api/auth/callback/github/connect",
+      "https://paircode-web.onrender.com/api/auth/callback/github",
     );
     expect(
       callbackUrl(inContainer(), {
         APP_ORIGIN: "https://code.example.com",
         AUTH_URL: "https://paircode-web.onrender.com",
       }),
-    ).toBe("https://code.example.com/api/auth/callback/github/connect");
+    ).toBe("https://code.example.com/api/auth/callback/github");
   });
 
   it("falls back to the proxy's forwarded host, then the request itself", () => {
@@ -332,10 +332,29 @@ describe("OAuth callback address", () => {
       "x-forwarded-proto": "https",
     });
     expect(callbackUrl(proxied, {})).toBe(
-      "https://paircode-web.onrender.com/api/auth/callback/github/connect",
+      "https://paircode-web.onrender.com/api/auth/callback/github",
     );
     expect(callbackUrl(new Request("http://localhost:3000/x"), {})).toBe(
-      "http://localhost:3000/api/auth/callback/github/connect",
+      "http://localhost:3000/api/auth/callback/github",
     );
+  });
+});
+
+describe("the shared GitHub callback", () => {
+  const at = (query: string) => new URL(`https://site.test/api/auth/callback/github?${query}`);
+
+  it("is Connect only when GitHub returns the state from our Connect cookie", () => {
+    const cookie = "s3cr3tstate./p/abc";
+    expect(isConnectCallback(at("code=c&state=s3cr3tstate"), cookie)).toBe(true);
+    expect(isConnectCallback(at("error=access_denied&state=s3cr3tstate"), cookie)).toBe(true);
+  });
+
+  it("leaves every other request to sign-in", () => {
+    expect(isConnectCallback(at("code=c&state=authjs-state"), "s3cr3tstate./p/abc")).toBe(false);
+    expect(isConnectCallback(at("code=c&state=s3cr3tstate"), undefined)).toBe(false);
+    expect(isConnectCallback(at("code=c"), "s3cr3tstate./p/abc")).toBe(false);
+    expect(isConnectCallback(at("code=c&state="), ".")).toBe(false);
+    const elsewhere = new URL("https://site.test/api/auth/callback/google?state=s3cr3tstate");
+    expect(isConnectCallback(elsewhere, "s3cr3tstate./p/abc")).toBe(false);
   });
 });
