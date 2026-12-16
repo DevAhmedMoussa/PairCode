@@ -1,3 +1,4 @@
+import { callbackUrl } from "@/app/api/github/oauth";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { strToU8, zipSync } from "fflate";
@@ -305,5 +306,34 @@ describe.skipIf(!url)("GitHub push and pull (real Postgres, fake GitHub)", () =>
     gh.revoked = true;
     await expectStatus(pushProject(db, id, ids.owner, "x", deps), 412);
     expect(await db.githubAccess.findUnique({ where: { userId: ids.owner } })).toBeNull();
+  });
+});
+
+describe("OAuth callback address", () => {
+  // Behind Render's proxy the request URL is the container's own address.
+  const inContainer = (headers: Record<string, string> = {}) =>
+    new Request("http://0.0.0.0:10000/api/github/connect", { headers });
+
+  it("uses the configured site URL, never the container's address", () => {
+    expect(callbackUrl(inContainer(), { AUTH_URL: "https://paircode-web.onrender.com/" })).toBe(
+      "https://paircode-web.onrender.com/api/github/callback",
+    );
+    expect(
+      callbackUrl(inContainer(), {
+        APP_ORIGIN: "https://code.example.com",
+        AUTH_URL: "https://paircode-web.onrender.com",
+      }),
+    ).toBe("https://code.example.com/api/github/callback");
+  });
+
+  it("falls back to the proxy's forwarded host, then the request itself", () => {
+    const proxied = inContainer({
+      "x-forwarded-host": "paircode-web.onrender.com",
+      "x-forwarded-proto": "https",
+    });
+    expect(callbackUrl(proxied, {})).toBe("https://paircode-web.onrender.com/api/github/callback");
+    expect(callbackUrl(new Request("http://localhost:3000/x"), {})).toBe(
+      "http://localhost:3000/api/github/callback",
+    );
   });
 });
