@@ -16,6 +16,19 @@ export default async function HomePage({ searchParams }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col">
+      {/* Tells Google the site's name is "PairCode" (not the host name). */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            name: "PairCode",
+            alternateName: "Pair Code",
+            url: "https://paircode-web.onrender.com/",
+          }),
+        }}
+      />
       <header className="px-6 py-5 sm:px-10">
         <Logo href="/" />
       </header>

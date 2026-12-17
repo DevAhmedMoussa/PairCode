@@ -9,9 +9,18 @@ const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bric
 const sans = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains" });
 
+const description =
+  "Code together in real time: a shared editor where beginners pair program, run code and push to GitHub.";
+
+// The name and icon search engines and browsers show (icons: app/icon.svg, icon1.png,
+// apple-icon.png).
 export const metadata: Metadata = {
-  title: "PairCode",
-  description: "Two cursors, one file: a real-time collaborative code editor.",
+  metadataBase: new URL(process.env.APP_ORIGIN ?? process.env.AUTH_URL ?? "http://localhost:3000"),
+  title: { default: "PairCode", template: "%s · PairCode" },
+  applicationName: "PairCode",
+  description,
+  openGraph: { type: "website", siteName: "PairCode", title: "PairCode", description, url: "/" },
+  twitter: { card: "summary", title: "PairCode", description },
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
